@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CommitVisualizer</title>
+<style>
+:root{--bg:#f3f4fa;--ink:#252a3d;--card:#fff;--panel:#ffffffe6;--ctl:#e8eaf5;--accent:#e8684a;--grid:#7882b42e;color-scheme:light}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px "Segoe UI",Roboto,sans-serif}
+.p{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:var(--panel);padding:10px}
+input,button,label{font:inherit;color:inherit;background:var(--ctl);border:0;border-radius:18px;padding:8px 14px;cursor:pointer}
+input[type=range]{padding:0;accent-color:var(--accent);min-width:80px}
+#seek{flex:1}
+#view{flex:1;min-height:0;position:relative}
+canvas{position:absolute;width:100%;height:100%;cursor:grab;touch-action:none}
+#feed{height:150px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;background:var(--panel);border-top:2px solid var(--ctl)}
+#feed div{flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 14px;border-left:4px solid;animation:up .25s}
+#feed small{opacity:.6;margin-right:8px}
+@keyframes up{from{opacity:0;transform:translateY(10px)}}
+#brand{font-size:16px;margin-right:6px}
+#me{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--bg);background:var(--ink);text-decoration:none;font-weight:600;border-radius:18px;padding:8px 14px}
+#me:hover{background:var(--accent);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#themes{position:relative;display:flex;gap:4px}
+#menu{position:absolute;z-index:5;top:calc(100% + 8px);left:0;width:190px;max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--ctl);border-radius:14px;box-shadow:0 10px 30px #0004;padding:6px}
+#menu[hidden]{display:none}
+#menu button{display:flex;align-items:center;gap:10px;width:100%;background:none;border-radius:9px;text-align:left}
+#menu button:hover,#menu button[aria-checked=true]{background:var(--ctl)}
+#menu i{width:16px;height:16px;border-radius:50%;border:4px solid;box-sizing:content-box;flex:none;width:10px;height:10px}
+#menu button[aria-checked=true]::after{content:"✓";margin-left:auto}
+</style>
+</head>
+<body>
+<div class="p">
+  <strong id="brand">CommitVisualizer</strong>
+  <input id="repo" placeholder="owner/repo or GitHub link" aria-label="Repository">
+  <button id="load">Load</button>
+  <label>Open history file<input type="file" id="file" accept=".history,.txt" hidden></label>
+  <button id="save">Save .history</button>
+  <span id="msg">Demo</span>
+  <div id="themes"><button id="prev" aria-label="Previous theme" title="Previous theme">&lt;</button><button id="theme" aria-haspopup="menu" aria-expanded="false">Theme</button><button id="next" aria-label="Next theme" title="Next theme">&gt;</button><div id="menu" role="menu" hidden></div></div>
+  <button id="extreme">Enable extreme tree</button>
+  <button id="smooth">Smooth view: off</button>
+  <a id="me" href="https://github.com/InterCentury" target="_blank" rel="noopener" title="Open InterCentury on GitHub"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg><span>InterCentury</span></a>
+</div>
+<div id="view"><canvas id="cv"></canvas></div>
+<div id="feed"></div>
+<div class="p">
+  <button id="play">Pause</button>
+  <button id="restart">Restart</button>
+  <button id="follow">Follow</button>
+  <input type="range" id="seek" min="0" value="0" aria-label="Position"><span id="count"></span>
+  Speed <input type="range" id="speed" min="1" max="100" value="4"><span id="rate">4/s</span>
+  Feed <input type="range" id="size" min="0" max="400" value="150">
+</div>
+<script>
+const $ = id => document.getElementById(id), cv = $('cv'), g = cv.getContext('2d');
+const hues = ['#e8684a','#2a9d9a','#7b6fd6','#d99a1e','#4a86e8','#d65f99','#5a9e4b'];
+const NW = 300, DX = 370, HEAD = 24, LH = 16, CORR = 56, FONT = '12px "Segoe UI",sans-serif';
+let gridColor = '#7882b42e', tail = 0, C = [], t = 0, playing = true, last = 0, cam = {x:0,y:0,s:1}, free = false, shown = -1;
+
+// Wrap the whole message: nothing is cut off
+function wrap(text) {
+  g.font = FONT;
+  const out = [];
+  for (const line of text.trim().split('\n')) {
+    let cur = '';
+    for (let word of line.split(' ')) {
+      const next = cur ? cur+' '+word : word;
+      if (g.measureText(next).width <= NW-22) { cur = next; continue; }
+      if (cur) out.push(cur);
+      while (g.measureText(word).width > NW-22) {
+        let n = word.length;
+        while (n > 1 && g.measureText(word.slice(0,n)).width > NW-22) n--;
+        out.push(word.slice(0,n)); word = word.slice(n);
+      }
+      cur = word;
+    }
+    out.push(cur);
+  }
+  return out;
+}
+
+// Parents always before children, otherwise oldest first
+function order(list) {
+  const by = new Map(list.map(c => [c.sha,c])), done = new Set(), out = [];
+  for (const root of [...list].sort((a,b) => a.date-b.date)) {
+    const stack = [root];
+    while (stack.length) {
+      const c = stack.at(-1);
+      if (done.has(c.sha)) { stack.pop(); continue; }
+      const wait = c.parents.map(p => by.get(p)).filter(p => p && !done.has(p.sha));
+      if (wait.length) stack.push(...wait);
+      else { done.add(c.sha); out.push(c); stack.pop(); }
+    }
+  }
+  return out;
+}
+let R = [], tops = [];
+
+// One row per branch (default first). heads: [{name, sha}]
+function layout(raw, heads) {
+  const list = order(raw), at = new Map(list.map((c,i) => [c.sha,i]));
+  list.forEach((c,i) => {
+    c.x = i*DX; c.ps = c.parents.map(p => at.get(p)).filter(p => p != null);
+    c.lines = wrap(c.message); c.h = HEAD + c.lines.length*LH + 14; c.row = null; c.shared = 0;
+  });
+  R = heads.filter(h => at.has(h.sha)).map(h => ({name:h.name, head:at.get(h.sha)}));
+  // A branch owns its first-parent line until it meets an earlier branch
+  R.forEach((r,k) => {
+    for (let i = r.head; i != null && list[i].row == null; i = list[i].ps[0]) list[i].row = k;
+    const seen = new Set(), stack = [r.head];
+    while (stack.length) { const i = stack.pop(); if (!seen.has(i)) { seen.add(i); list[i].shared++; stack.push(...list[i].ps); } }
+  });
+  if (list.some(c => c.row == null)) {
+    list.forEach(c => c.row ??= R.length);
+    R.push({name:'merged / deleted branches'});
+  }
+  const prev = [];
+  list.forEach((c,i) => {
+    c.col = hues[c.row % hues.length];
+    // straight only if the parent is the previous node of this row
+    c.straight = c.ps.map(p => prev[c.row] === p);
+    prev[c.row] = i;
+  });
+  C = list; E = null; t = 0; shown = -1; free = false; playing = true; tops = [];
+  $('seek').max = C.length-1; $('play').textContent = 'Pause'; $('feed').replaceChildren();
+}
+
+// Wires run only in the gaps between columns and between rows
+function route(b, j, rowH) {
+  const i = b.x/DX, p = b.ps[j], a = C[p], x1 = a.x+NW/2, x2 = b.x-NW/2;
+  if (b.straight[j]) return [[x1,a.y],[x2,b.y]];
+  const off = 8 + (i+j)%5*6;
+  const cy = a.row < b.row ? b.top-off : b.top+rowH[b.row]+off;
+  const gx1 = x1+14+(p%4)*7, gx2 = x2-14-(i%4)*7;
+  return [[x1,a.y],[gx1,a.y],[gx1,cy],[gx2,cy],[gx2,b.y],[x2,b.y]];
+}
+
+// Draws part f (0 to 1) of a wire and returns where it ends
+function wire(pts, col, f) {
+  const len = pts.slice(1).map((q,i) => Math.hypot(q[0]-pts[i][0], q[1]-pts[i][1]));
+  const total = len.reduce((a,b) => a+b, 0);
+  g.beginPath(); g.moveTo(...pts[0]);
+  for (let i = 1; i < pts.length-1; i++) g.arcTo(...pts[i], ...pts[i+1], Math.min(10, len[i-1]/2, len[i]/2));
+  g.lineTo(...pts.at(-1));
+  g.setLineDash(f < 1 ? [total*f, total*2] : []);
+  g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.setLineDash([]);
+  let d = total*f, i = 0;
+  while (i < len.length-1 && d > len[i]) d -= len[i++];
+  const u = len[i] ? Math.min(1, d/len[i]) : 1;
+  return [pts[i][0]+(pts[i+1][0]-pts[i][0])*u, pts[i][1]+(pts[i+1][1]-pts[i][1])*u];
+}
+function dot(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+
+function node(c, age, ink, card) {
+  g.save(); g.translate(c.x - NW/2, c.top);
+  g.globalAlpha = Math.min(1, age*3+.05);
+  g.beginPath(); g.roundRect(0, 0, NW, c.h, 11);
+  g.shadowColor = '#0003'; g.shadowBlur = 12; g.fillStyle = card; g.fill();
+  g.shadowColor = 'transparent'; g.clip();
+  g.fillStyle = c.col; g.fillRect(0, 0, NW, HEAD);
+  g.fillStyle = '#fff'; g.font = '600 11px "Segoe UI",sans-serif';
+  g.fillText(`${c.shared > 1 ? '⇄ shared · ' : ''}${c.author} · ${c.date.toLocaleDateString()}`, 11, 16, NW-22);
+  g.fillStyle = ink; g.font = FONT;
+  c.lines.forEach((l,k) => g.fillText(l, 11, HEAD+18+k*LH));
+  g.restore();
+  dot(c.x-NW/2, c.y, 4.5, c.col); dot(c.x+NW/2, c.y, 4.5, c.col);
+}
+
+function feed(n) {
+  const from = n > shown && n-shown < 30 ? shown+1 : Math.max(0, n-29);
+  if (from !== shown+1) $('feed').replaceChildren();
+  for (let i = from; i <= n; i++) {
+    const c = (extreme && E ? E.list : C)[i], row = document.createElement('div'), meta = document.createElement('small');
+    row.commit = c;
+    meta.textContent = `#${i+1} ${R[c.row].name} · ${c.author}`; row.style.borderColor = c.col;
+    row.append(meta, c.message.split('\n')[0]);
+    $('feed').append(row);
+  }
+  while ($('feed').children.length > 30) $('feed').firstChild.remove();
+  // totals so far: shared commits, merges given to and received from other rows
+  R.forEach(r => r.shared = r.gave = r.got = 0);
+  for (let i = 0; i <= n; i++) {
+    const c = C[i];
+    if (c.shared > 1) R[c.row].shared++;
+    c.ps.slice(1).forEach(p => { if (C[p].row !== c.row) { R[C[p].row].gave++; R[c.row].got++; } });
+  }
+  shown = n; $('seek').value = n; $('count').textContent = `${n+1}/${C.length}`;
+}
+
+// ---- Extreme tree: one packed, slightly random cluster per day ----
+let extreme = false, E = null, smooth = false;
+const dayAt = n => E.days.findLast(d => d.from <= n) ?? E.days[0];
+const dayColors = ['#e8684a','#d99a1e','#2a9d9a','#4a86e8','#7b6fd6','#d65f99','#5a9e4b','#c2553d'];
+const rnd = i => { const x = Math.sin(i*91.7+3.1)*43758.5; return x - Math.floor(x); };
+const CW = NW+110, DW = 250, TAIL = 150;
+
+// Smooth branch curve; x only moves forward, so it stays inside the empty gap
+function curve(a, b, col, f) {
+  const k = (b[0]-a[0])*.55, len = (Math.abs(b[0]-a[0]) + Math.abs(b[1]-a[1]))*1.05;
+  g.beginPath(); g.moveTo(...a);
+  g.bezierCurveTo(a[0]+k, a[1], b[0]-k, b[1], ...b);
+  g.setLineDash(f < 1 ? [len*f, len*2] : []);
+  g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.setLineDash([]);
+}
+
+// Stack cards into k columns of similar height
+function pack(items, k) {
+  const goal = items.reduce((a,c) => a+c.h+34, 0)/k, cols = [[]];
+  let h = 0;
+  for (const c of items) {
+    if (h && h+c.h/2 > goal && cols.length < k) { cols.push([]); h = 0; }
+    cols.at(-1).push(c); h += c.h+34;
+  }
+  return cols;
+}
+function buildExtreme(aspect) {
+  const list = [...C].sort((a,b) => a.date-b.date), days = [];
+  list.forEach((c,i) => {
+    const key = c.date.toDateString();
+    if (days.at(-1)?.key !== key) days.push({key, from:i, items:[]});
+    days.at(-1).items.push(c);
+  });
+  let x = 0;
+  days.forEach((d,n) => {
+    // pick the column count that shows the day largest on this screen
+    let best, score = 0;
+    for (let k = 1; k <= Math.min(d.items.length, 14); k++) {
+      const cols = pack(d.items, k);
+      const h = Math.max(...cols.map(q => q.reduce((a,c) => a+c.h+34, 0)));
+      const fit = Math.min(aspect/(cols.length*CW+DW), 1/(h+140));
+      if (fit > score) { score = fit; best = cols; }
+    }
+    d.col = dayColors[n % dayColors.length];
+    d.x = x; d.w = DW + best.length*CW + TAIL;
+    d.h = Math.max(...best.map(q => q.reduce((a,c) => a+c.h+34, 0)));
+    let i = d.from;
+    d.cards = [];
+    let prev = [];
+    best.forEach((q,k) => {
+      const used = q.reduce((a,c) => a+c.h+34, 0);
+      let y = -used/2 + (best.length === 1 && d.items.length === 1 ? (rnd(i)-.5)*220 : 0);
+      const column = [];
+      q.forEach(c => {
+        const left = x+DW+k*CW+40+rnd(i)*30, top = y+rnd(i+7)*16;
+        column.push({...c, i, from:[], first:k === 0, last:k === best.length-1, col:d.col, x:left+NW/2, top, y:top+12, gap:x+DW+k*CW, end:x+DW+(k+1)*CW});
+        y += c.h+34; i++;
+      });
+      // link neighbouring columns in order, so curves never cross a card
+      if (prev.length) for (let j = 0, m = Math.max(prev.length, column.length); j < m; j++)
+        column[Math.floor(j*column.length/m)].from.push(prev[Math.floor(j*prev.length/m)]);
+      d.cards.push(...column); prev = column;
+    });
+    x += d.w;
+  });
+  E = {list, days};
+}
+function grid(W, H) {
+  const gap = 120*cam.s;
+  g.fillStyle = gridColor;
+  if (gap <= 8) return;
+  for (let x = ((W/2-cam.x*cam.s)%gap+gap)%gap; x < W; x += gap) g.fillRect(x,0,1,H);
+  for (let y = ((H/2-cam.y*cam.s)%gap+gap)%gap; y < H; y += gap) g.fillRect(0,y,W,1);
+}
+function drawExtreme(n, t, dt, W, H, v) {
+  const day = dayAt(n);
+  if (!free && smooth) {
+    // glide: x follows progress exactly, zoom changes only gently
+    const px = day.x + day.w*(t-day.from)/day.items.length;
+    const tall = Math.max(...E.days.filter(d => d.x < px+W && d.x+d.w > px-W).map(d => d.h));
+    cam.s += (Math.max(.25, Math.min(.85, (H-30)/(tall+80))) - cam.s)*(1-Math.exp(-dt*.8));
+    cam.x = px - W*.2/cam.s; cam.y *= Math.exp(-dt*3);
+  } else if (!free) {
+    const s = Math.min(1, (W-40)/(day.w+DW), (H-30)/(day.h+140));
+    const e = 1 - Math.exp(-dt*Math.max(4, $('speed').value/3));
+    cam.s += (s-cam.s)*e; cam.x += (day.x+day.w/2-cam.x)*e; cam.y -= cam.y*e;
+  }
+  grid(W, H);
+  g.save(); g.translate(W/2,H/2); g.scale(cam.s,cam.s); g.translate(-cam.x,-cam.y);
+  const half = W/2/cam.s;
+  E.days.forEach((d,k) => {
+    if (d.from > n || d.x > cam.x+half || d.x+d.w+DW < cam.x-half) return;
+    const next = E.days[k+1], cards = d.cards.filter(c => c.i <= n);
+    const hub = [d.x+120, 0];
+    const out = c => [c.x+NW/2, c.y], into = c => [c.x-NW/2, c.y];
+    for (const c of d.cards.filter(c => c.i <= n)) {
+      const f = Math.min(1, (t+tail-c.i)*2+.15);
+      if (c.first) curve(hub, into(c), d.col, f);
+      c.from.forEach(p => curve(out(p), into(c), d.col, f));
+      if (c.last && next && next.from <= n) curve(out(c), [next.x+10,0], d.col, 1);
+    }
+    for (const c of cards) node(c, t+tail-c.i+(c.i ? 0 : 1), v('--ink'), v('--card'));
+    // the date node
+    g.fillStyle = d.col; g.beginPath(); g.roundRect(d.x+10, -28, 110, 56, 28); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    g.font = '700 14px "Segoe UI",sans-serif';
+    g.fillText(d.items[0].date.toLocaleDateString(undefined,{day:'numeric',month:'short'}), d.x+65, -2);
+    g.font = '11px "Segoe UI",sans-serif';
+    g.fillText(`${d.items[0].date.getFullYear()} · ${d.items.length}`, d.x+65, 15);
+    g.textAlign = 'left';
+  });
+  g.restore();
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now-last)/1000 || 0); last = now;
+  const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio;
+  if (cv.width !== Math.round(W*d) || cv.height !== Math.round(H*d)) { cv.width = W*d; cv.height = H*d; }
+  const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue(k);
+  g.setTransform(d,0,0,d,0,0); g.fillStyle = v('--bg'); g.fillRect(0,0,W,H);
+  if (!C.length) return;
+  if (extreme && !E) buildExtreme(W/H);
+  if (playing) {
+    let rate = +$('speed').value;
+    if (smooth && extreme) {
+      const d = dayAt(Math.floor(t)), last = E.days.at(-1);
+      rate *= (last.x+last.w)/C.length * d.items.length/d.w;
+    }
+    const left = C.length-1-t;
+    // ease out: braking starts gently and fades to zero at the last node
+    const k = Math.min(1, left/(rate*1.6));
+    const step = dt*Math.max(.04, rate*Math.pow(k*(2-k), 2/3));
+    t = left <= step ? C.length-1 : t + step;
+  }
+  // after the end, keep time running so the last node finishes appearing
+  tail = t >= C.length-1 ? Math.min(2, tail + dt) : 0;
+  const n = Math.floor(t), f = t-n, next = C[n+1];
+  if (n !== shown) feed(n);
+  if (extreme) return drawExtreme(n, t, dt, W, H, v);
+
+  // Row heights come from the nodes on screen only, so rows stay close together
+  const half = W/2/cam.s + DX;
+  const first = Math.max(0, Math.floor((cam.x-half)/DX)), lastX = Math.min(C.length-1, Math.ceil((cam.x+half)/DX));
+  const rowH = R.map(() => HEAD+30);
+  for (let i = first; i <= Math.min(lastX, n+1); i++) rowH[C[i].row] = Math.max(rowH[C[i].row], C[i].h);
+  let y = 0;
+  const ease = 1 - Math.exp(-dt*10);
+  R.forEach((r,k) => { tops[k] ??= y; tops[k] += (y-tops[k])*ease; y += rowH[k]+CORR; });
+  const place = c => { c.top = tops[c.row]; c.y = c.top+12; };
+  C.forEach(place);
+
+  if (!free) {
+    const c = C[n], to = next ?? c, wide = Math.max(.45, Math.min(1, W/(DX*3.2)));
+    const s = Math.max(.45, Math.min(wide, (H-60)/y));
+    const e = 1 - Math.exp(-dt*Math.max(4, $('speed').value));
+    cam.s += (s-cam.s)*(smooth ? 1-Math.exp(-dt) : e);
+    const ahead = c.x + (to.x-c.x)*f - W*.15/cam.s;
+    cam.x += (ahead - cam.x)*(smooth ? 1 : e);
+    const cy = y*cam.s <= H-40 ? y/2-CORR : c.top + (to.top-c.top)*f + Math.min((c.h + (to.h-c.h)*f)/2, H*.3/cam.s);
+    cam.y += (cy - cam.y)*(1 - Math.exp(-dt*(smooth ? 1.2 : 5)));
+  }
+  const gap = 120*cam.s;
+  g.fillStyle = gridColor;
+  if (gap > 8) {
+    for (let x = ((W/2-cam.x*cam.s)%gap+gap)%gap; x < W; x += gap) g.fillRect(x,0,1,H);
+    for (let y = ((H/2-cam.y*cam.s)%gap+gap)%gap; y < H; y += gap) g.fillRect(0,y,W,1);
+  }
+  g.save();
+  g.translate(W/2,H/2); g.scale(cam.s,cam.s); g.translate(-cam.x,-cam.y);
+  const left = cam.x-half, right = cam.x+half;
+  for (let i = first; i <= n; i++) C[i].ps.forEach((p,j) => wire(route(C[i], j, rowH), C[p].row === C[i].row ? C[i].col : C[p].col, 1));
+  // long wires that start left of the screen and end beyond it
+  for (let i = lastX+1; i <= n; i++) C[i].ps.forEach((p,j) => { if (C[p].x <= right) wire(route(C[i], j, rowH), C[p].col, 1); });
+  let tip;
+  next?.ps.forEach((p,j) => { const at = wire(route(next, j, rowH), C[p].col, f); if (!j) tip = at; });
+  for (let i = first; i <= Math.min(n, lastX); i++) if (C[i].x >= left) node(C[i], t+tail-i+(i?0:1), v('--ink'), v('--card'));
+  if (tip) dot(...tip, 5, next.col);
+  g.restore();
+
+  // Branch labels pinned to the left edge
+  g.font = '600 12px "Segoe UI",sans-serif';
+  R.forEach((r,k) => {
+    const sy = Math.round(H/2 + (tops[k]-cam.y)*cam.s) - 24;
+    const text = `${r.name}   ⇄ ${r.shared} shared  ↗ ${r.gave} given  ↙ ${r.got} received`;
+    g.fillStyle = hues[k % hues.length];
+    g.beginPath(); g.roundRect(8, sy, g.measureText(text).width+20, 20, 10); g.fill();
+    g.fillStyle = '#fff'; g.fillText(text, 18, sy+14);
+  });
+}
+
+// The last loaded repository, ready to be written to a .history file
+let saved = null;
+function saveHistory() {
+  if (!saved) return $('msg').textContent = 'Load a repository link first';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(saved.data)], {type:'application/json'}));
+  a.download = saved.name + '.history';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('save').onclick = saveHistory;
+
+const api = async url => {
+  const res = await fetch(url);
+  if (!res.ok) throw Error(res.status === 404 ? 'Repository not found' : `GitHub refused (${res.status}), maybe the rate limit`);
+  return res.json();
+};
+
+async function loadRepo() {
+  const [o, r] = $('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').split('/');
+  if (!r) return $('msg').textContent = 'Type it as owner/repo';
+  const base = `https://api.github.com/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}`;
+  const all = new Map(); let heads = [], note = ''; $('load').disabled = true;
+  try {
+    const main = (await api(base)).default_branch;
+    heads = (await api(base+'/branches?per_page=100')).map(b => ({name:b.name, sha:b.commit.sha}))
+      .sort((a,b) => (b.name === main) - (a.name === main));
+    for (const h of heads) {
+      for (let page = 1; !all.has(h.sha) || page > 1; page++) {
+        $('msg').textContent = `Loading ${h.name}… ${all.size}`;
+        const data = await api(`${base}/commits?sha=${h.sha}&per_page=100&page=${page}`);
+        const fresh = data.filter(x => !all.has(x.sha));
+        fresh.forEach(x => all.set(x.sha, {sha:x.sha, parents:x.parents.map(p => p.sha), message:x.commit.message,
+          author:x.author?.login || x.commit.author.name, date:new Date(x.commit.author.date)}));
+        if (data.length < 100 || !fresh.length) break;
+      }
+    }
+  } catch (err) { note = ' · ' + err.message + (all.size ? ', INCOMPLETE' : ''); }
+  if (all.size) {
+    // save first (copy before layout adds its own fields), then play
+    saved = {name:`${o}-${r}${note ? '-incomplete' : ''}`, data:{heads, commits:[...all.values()].map(c => ({...c}))}};
+    saveHistory();
+    layout([...all.values()], heads);
+  }
+  $('msg').textContent = (all.size ? `${all.size} commits, ${heads.length} branches` : '') + note;
+  $('load').disabled = false;
+}
+
+$('load').onclick = loadRepo;
+$('repo').onkeydown = e => { if (e.key === 'Enter' && !$('load').disabled) loadRepo(); };
+$('file').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  e.target.value = '';
+  const text = await file.text();
+  if (text.trimStart().startsWith('{')) {
+    try {
+      const data = JSON.parse(text);
+      data.commits.forEach(c => c.date = new Date(c.date));
+      layout(data.commits, data.heads);
+      $('msg').textContent = `${data.commits.length} commits from ${file.name}`;
+    } catch { $('msg').textContent = 'That .history file is damaged'; }
+    return;
+  }
+  const heads = new Map(); let main;
+  const list = text.split('\x1e').map(rec => {
+    const [sha, parents, author, date, message, refs] = rec.split('\x1f');
+    for (let ref of (refs||'').trim().split(', ')) {
+      const isHead = ref.startsWith('HEAD -> ');
+      ref = ref.replace('HEAD -> ','').replace(/^origin\//,'');
+      if (!ref || ref === 'HEAD' || ref.startsWith('tag: ') || ref.startsWith('refs/')) continue;
+      if (isHead) main = ref;
+      if (!heads.has(ref)) heads.set(ref, sha);
+    }
+    return {sha, parents:(parents||'').split(' ').filter(Boolean), author, date:new Date(date), message:message||''};
+  }).filter(c => c.message);
+  if (!list.length || !heads.size) return $('msg').textContent = 'No commits or branches found. Use the new git log command.';
+  layout(list, [...heads].map(([name,sha]) => ({name,sha})).sort((a,b) => (b.name === main) - (a.name === main)));
+  $('msg').textContent = `${list.length} commits, ${heads.size} branches`;
+};
+$('play').onclick = () => {
+  if (t >= C.length-1) { t = 0; playing = true; free = false; } else playing = !playing;
+  $('play').textContent = playing ? 'Pause' : 'Play';
+};
+$('restart').onclick = () => { t = 0; free = false; playing = true; $('play').textContent = 'Pause'; };
+$('follow').onclick = () => free = false;
+$('seek').oninput = e => { t = +e.target.value; playing = free = false; $('play').textContent = 'Play'; };
+$('speed').oninput = e => $('rate').textContent = e.target.value+'/s';
+$('size').oninput = e => $('feed').style.height = e.target.value+'px';
+$('extreme').onclick = () => {
+  extreme = !extreme; E = null; shown = -1; free = false;
+  $('feed').replaceChildren();
+  $('extreme').textContent = extreme ? 'Disable extreme tree' : 'Enable extreme tree';
+};
+$('smooth').onclick = () => {
+  smooth = !smooth; free = false;
+  $('smooth').textContent = 'Smooth view: ' + (smooth ? 'on' : 'off');
+};
+// name: background, text, card, panel, controls, accent, grid, branch colors
+const base = [...hues], deep = [...dayColors];
+const THEMES = {
+  'Classic':      ['#f3f4fa','#252a3d','#ffffff','#ffffffe6','#e8eaf5','#e8684a','#7882b42e',base],
+  'Classic Dark': ['#151825','#e9ebf7','#23283b','#202436ee','#2d3248','#e8684a','#7882b42e',base],
+  'Blueprint':    ['#0d2a4a','#e3f1ff','#143a63','#103257ee','#1d4a7a','#2f8fd8','#8cc4ff30',['#2f8fd8','#1f9c8f','#6a78d8','#c9822f','#b5639e','#4d9a62','#d0605a']],
+  'Terminal':     ['#050a06','#b8f5c2','#0d1a10','#0a140cee','#152a1a','#1f9d46','#3ddc6a22',['#1f8f43','#4d8c1f','#127f6e','#8a7a12','#2c7d8c','#5f7a35','#a0601c']],
+  'Sakura':       ['#fff1f4','#4a2332','#ffffff','#fffafbee','#fbdde5','#c94b74','#c94b7422',['#c94b74','#8b5cae','#b8653d','#4f8a72','#5877b5','#a84a4a','#96762a']],
+  'Dracula':      ['#282a36','#f8f8f2','#383a4c','#303241ee','#44475a','#9a6ee0','#bd93f926',['#9a6ee0','#d1549d','#2b93a8','#c47a2c','#3d9a5b','#d35454','#6272a4']],
+  'Desert':       ['#efe2c6','#3b2f1e','#fbf4e3','#f6ecd6ee','#e2d0a8','#a8542a','#7a5a2a26',['#a8542a','#2f7a70','#7a5c99','#9a7414','#3f6b99','#9c4466','#5f7a32']]
+};
+function applyTheme(name) {
+  const th = THEMES[name] ? name : 'Classic Dark', v = THEMES[th];
+  ['bg','ink','card','panel','ctl','accent','grid'].forEach((k,i) => document.documentElement.style.setProperty('--'+k, v[i]));
+  document.documentElement.style.colorScheme = parseInt(v[0].slice(1,3),16) < 128 ? 'dark' : 'light';
+  gridColor = v[6];
+  hues.splice(0, hues.length, ...v[7]);
+  dayColors.splice(0, dayColors.length, ...(v[7] === base ? deep : v[7]));
+  C.forEach(c => c.col = hues[c.row % hues.length]);
+  E?.days.forEach((d,i) => { d.col = dayColors[i % dayColors.length]; d.cards.forEach(c => c.col = d.col); });
+  for (const row of $('feed').children) row.style.borderColor = row.commit.col;
+  current = th;
+  for (const b of $('menu').children) b.setAttribute('aria-checked', b.dataset.name === th);
+  try { localStorage.setItem('commitvisualizer-theme', th); } catch {}
+}
+let current = 'Classic Dark';
+function stepTheme(by) {
+  const names = Object.keys(THEMES);
+  applyTheme(names[(names.indexOf(current) + by + names.length) % names.length]);
+}
+$('prev').onclick = () => stepTheme(-1);
+$('next').onclick = () => stepTheme(1);
+function openMenu(open) { $('menu').hidden = !open; $('theme').setAttribute('aria-expanded', open); }
+for (const [name, v] of Object.entries(THEMES)) {
+  const b = document.createElement('button'), swatch = document.createElement('i');
+  b.dataset.name = name; b.setAttribute('role','menuitemradio');
+  swatch.style.background = v[0]; swatch.style.borderColor = v[5];
+  b.append(swatch, name); b.onclick = () => { applyTheme(name); openMenu(false); };
+  $('menu').append(b);
+}
+$('theme').onclick = () => openMenu($('menu').hidden);
+addEventListener('pointerdown', e => { if (!$('themes').contains(e.target)) openMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') openMenu(false); });
+// Drag to look around, wheel to zoom
+cv.onpointerdown = e => cv.setPointerCapture(e.pointerId);
+cv.onpointermove = e => { if (e.buttons) { free = true; cam.x -= e.movementX/cam.s; cam.y -= e.movementY/cam.s; } };
+cv.onwheel = e => { e.preventDefault(); free = true; cam.s = Math.max(.05, Math.min(2, cam.s*(e.deltaY < 0 ? 1.1 : .9))); };
+
+const demo = [], tip = {};
+function add(sha, branch, extra, message) {
+  const parents = [tip[branch] ?? tip.main, extra && tip[extra]].filter(Boolean);
+  demo.push({sha, parents, message, author:branch === 'main' ? 'Linus' : 'Ada', date:new Date(2026,0,1+Math.floor(demo.length/7))});
+  tip[branch] = sha;
+}
+for (let i = 0; i < 60; i++) {
+  const b = i < 3 ? 'main' : ['main','dev','linux'][i%3];
+  const extra = i%9 === 0 && i ? 'dev' : i%12 === 7 ? 'main' : null;
+  add('d'+i, b, extra !== b && extra, i === 20 ? 'feat: a very long message\n\n' + '- one more detail line\n'.repeat(14) : extra ? 'Merge '+extra : 'fix: change #'+i);
+}
+layout(demo, ['main','dev','linux'].map(name => ({name, sha:tip[name]})));
+let stored; try { stored = localStorage.getItem('commitvisualizer-theme'); } catch {}
+applyTheme(stored); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
