@@ -1,4 +1,6 @@
 # CommitVisualizer
+<img width="2588" height="1524" alt="Screenshot 2026-12-27 022945" src="https://github.com/user-attachments/assets/17db6372-b409-4eb8-a88f-e886d7d8e33b" />
+<img width="2346" height="505" alt="Screenshot 2026-12-27 022714" src="https://github.com/user-attachments/assets/ffa2a75c-f3dc-4bbd-8d49-1fe58128e16d" />
 
 An animated, Blueprint-style replay of a Git repository's history. One HTML file, no build step, no dependencies.
 
