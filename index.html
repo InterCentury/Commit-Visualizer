@@ -18,7 +18,7 @@ canvas{position:absolute;width:100%;height:100%;cursor:grab;touch-action:none}
 #feed small{opacity:.6;margin-right:8px}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}
 #brand{font-size:16px;margin-right:6px}
-#me{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--bg);background:var(--ink);text-decoration:none;font-weight:600;border-radius:18px;padding:8px 14px}
+#me{margin-left:auto;color:var(--bg);background:var(--ink);text-decoration:none;font-weight:600;border-radius:18px;padding:8px 14px}
 #me:hover{background:var(--accent);color:#fff}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #themes{position:relative;display:flex;gap:4px}
@@ -26,519 +26,964 @@ canvas{position:absolute;width:100%;height:100%;cursor:grab;touch-action:none}
 #menu[hidden]{display:none}
 #menu button{display:flex;align-items:center;gap:10px;width:100%;background:none;border-radius:9px;text-align:left}
 #menu button:hover,#menu button[aria-checked=true]{background:var(--ctl)}
-#menu i{width:16px;height:16px;border-radius:50%;border:4px solid;box-sizing:content-box;flex:none;width:10px;height:10px}
+#menu i{width:10px;height:10px;border-radius:50%;border:4px solid;flex:none}
 #menu button[aria-checked=true]::after{content:"✓";margin-left:auto}
 </style>
 </head>
 <body>
 <div class="p">
-  <strong id="brand">CommitVisualizer</strong>
-  <input id="repo" placeholder="owner/repo or GitHub link" aria-label="Repository">
-  <button id="load">Load</button>
-  <label>Open history file<input type="file" id="file" accept=".history,.txt" hidden></label>
-  <button id="save">Save .history</button>
-  <span id="msg">Demo</span>
-  <div id="themes"><button id="prev" aria-label="Previous theme" title="Previous theme">&lt;</button><button id="theme" aria-haspopup="menu" aria-expanded="false">Theme</button><button id="next" aria-label="Next theme" title="Next theme">&gt;</button><div id="menu" role="menu" hidden></div></div>
-  <button id="extreme">Enable extreme tree</button>
-  <button id="smooth">Smooth view: off</button>
-  <a id="me" href="https://github.com/InterCentury" target="_blank" rel="noopener" title="Open InterCentury on GitHub"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="currentColor" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg><span>InterCentury</span></a>
+<strong id="brand"><a href="https://github.com/InterCentury" target="_blank" rel="noopener" title="Open my GitHub">CommitVisualizer</a></strong>
+<input id="repo" placeholder="owner/repo or GitHub link" aria-label="Repository">
+<button id="load">Load</button>
+<label>Open history file<input type="file" id="file" accept=".history,.txt" hidden></label>
+<button id="save">Save .history</button>
+<span id="msg">Demo</span>
+<div id="themes"><button id="prev" title="Previous theme">&lt;</button><button id="theme" aria-expanded="false">Theme</button><button id="next" title="Next theme">&gt;</button><div id="menu" role="menu" hidden></div></div>
+<button id="extreme">Enable extreme tree</button>
+<button id="smooth">Smooth view: off</button>
+<a id="me" href="https://github.com/InterCentury" target="_blank" rel="noopener">InterCentury</a>
 </div>
 <div id="view"><canvas id="cv"></canvas></div>
 <div id="feed"></div>
 <div class="p">
-  <button id="play">Pause</button>
-  <button id="restart">Restart</button>
-  <button id="follow">Follow</button>
-  <input type="range" id="seek" min="0" value="0" aria-label="Position"><span id="count"></span>
-  Speed <input type="range" id="speed" min="1" max="100" value="4"><span id="rate">4/s</span>
-  Feed <input type="range" id="size" min="0" max="400" value="150">
+<button id="play">Pause</button><button id="restart">Restart</button><button id="follow">Follow</button>
+<input type="range" id="seek" min="0" value="0" aria-label="Position"><span id="count"></span>
+Speed <input type="range" id="speed" min="1" max="100" value="4"><span id="rate">4/s</span>
+Feed <input type="range" id="size" min="0" max="400" value="150">
 </div>
 <script>
-const $ = id => document.getElementById(id), cv = $('cv'), g = cv.getContext('2d');
-const hues = ['#e8684a','#2a9d9a','#7b6fd6','#d99a1e','#4a86e8','#d65f99','#5a9e4b'];
-const NW = 300, DX = 370, HEAD = 24, LH = 16, CORR = 56, FONT = '12px "Segoe UI",sans-serif';
-let gridColor = '#7882b42e', tail = 0, C = [], t = 0, playing = true, last = 0, cam = {x:0,y:0,s:1}, free = false, shown = -1;
-
-// Wrap the whole message: nothing is cut off
-function wrap(text) {
-  g.font = FONT;
-  const out = [];
-  for (const line of text.trim().split('\n')) {
-    let cur = '';
-    for (let word of line.split(' ')) {
-      const next = cur ? cur+' '+word : word;
-      if (g.measureText(next).width <= NW-22) { cur = next; continue; }
-      if (cur) out.push(cur);
-      while (g.measureText(word).width > NW-22) {
-        let n = word.length;
-        while (n > 1 && g.measureText(word.slice(0,n)).width > NW-22) n--;
-        out.push(word.slice(0,n)); word = word.slice(n);
-      }
-      cur = word;
+const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d');
+const hues=['#e8684a','#2a9d9a','#7b6fd6','#d99a1e','#4a86e8','#d65f99','#5a9e4b'];
+const NW=300,DX=370,HEAD=24,LH=16,CORR=56,FONT='12px "Segoe UI",sans-serif';
+let gridColor='#7882b42e',tail=0,C=[],R=[],tops=[],t=0,playing=true,last=0,cam={x:0,y:0,s:1},free=false,shown=-1;
+let extreme=false,E=null,smooth=false,saved=null;
+// drawing functions, defined in the second script
+function node(){} function wire(){} function curve(){}
+let bgEl=null;
+function paint(color,W,H){if(bgEl)g.clearRect(0,0,W,H);else{g.fillStyle=color;g.fillRect(0,0,W,H)}}
+function wrap(text){
+  g.font=FONT;const out=[],wide=s=>g.measureText(s).width>NW-22;
+  for(const line of text.trim().split('\n')){
+    let cur='';
+    for(let word of line.split(' ')){
+      const next=cur?cur+' '+word:word;
+      if(!wide(next)){cur=next;continue}
+      if(cur)out.push(cur);
+      while(wide(word)){let n=word.length;while(n>1&&wide(word.slice(0,n)))n--;out.push(word.slice(0,n));word=word.slice(n)}
+      cur=word;
     }
     out.push(cur);
   }
   return out;
 }
-
-// Parents always before children, otherwise oldest first
-function order(list) {
-  const by = new Map(list.map(c => [c.sha,c])), done = new Set(), out = [];
-  for (const root of [...list].sort((a,b) => a.date-b.date)) {
-    const stack = [root];
-    while (stack.length) {
-      const c = stack.at(-1);
-      if (done.has(c.sha)) { stack.pop(); continue; }
-      const wait = c.parents.map(p => by.get(p)).filter(p => p && !done.has(p.sha));
-      if (wait.length) stack.push(...wait);
-      else { done.add(c.sha); out.push(c); stack.pop(); }
+function order(list){
+  const by=new Map(list.map(c=>[c.sha,c])),done=new Set(),out=[];
+  for(const root of [...list].sort((a,b)=>a.date-b.date)){
+    const stack=[root];
+    while(stack.length){
+      const c=stack.at(-1);
+      if(done.has(c.sha)){stack.pop();continue}
+      const wait=c.parents.map(p=>by.get(p)).filter(p=>p&&!done.has(p.sha));
+      if(wait.length)stack.push(...wait);else{done.add(c.sha);out.push(c);stack.pop()}
     }
   }
   return out;
 }
-let R = [], tops = [];
-
-// One row per branch (default first). heads: [{name, sha}]
-function layout(raw, heads) {
-  const list = order(raw), at = new Map(list.map((c,i) => [c.sha,i]));
-  list.forEach((c,i) => {
-    c.x = i*DX; c.ps = c.parents.map(p => at.get(p)).filter(p => p != null);
-    c.lines = wrap(c.message); c.h = HEAD + c.lines.length*LH + 14; c.row = null; c.shared = 0;
+function layout(raw,heads){
+  const list=order(raw),at=new Map(list.map((c,i)=>[c.sha,i]));
+  list.forEach((c,i)=>{c.x=i*DX;c.ps=c.parents.map(p=>at.get(p)).filter(p=>p!=null);c.lines=wrap(c.message);c.h=HEAD+c.lines.length*LH+14;c.row=null;c.shared=0});
+  R=heads.filter(h=>at.has(h.sha)).map(h=>({name:h.name,head:at.get(h.sha)}));
+  R.forEach((r,k)=>{
+    for(let i=r.head;i!=null&&list[i].row==null;i=list[i].ps[0])list[i].row=k;
+    const seen=new Set(),stack=[r.head];
+    while(stack.length){const i=stack.pop();if(!seen.has(i)){seen.add(i);list[i].shared++;stack.push(...list[i].ps)}}
   });
-  R = heads.filter(h => at.has(h.sha)).map(h => ({name:h.name, head:at.get(h.sha)}));
-  // A branch owns its first-parent line until it meets an earlier branch
-  R.forEach((r,k) => {
-    for (let i = r.head; i != null && list[i].row == null; i = list[i].ps[0]) list[i].row = k;
-    const seen = new Set(), stack = [r.head];
-    while (stack.length) { const i = stack.pop(); if (!seen.has(i)) { seen.add(i); list[i].shared++; stack.push(...list[i].ps); } }
-  });
-  if (list.some(c => c.row == null)) {
-    list.forEach(c => c.row ??= R.length);
-    R.push({name:'merged / deleted branches'});
+  if(list.some(c=>c.row==null)){list.forEach(c=>c.row??=R.length);R.push({name:'merged / deleted branches'})}
+  const prev=[];
+  list.forEach((c,i)=>{c.col=hues[c.row%hues.length];c.straight=c.ps.map(p=>prev[c.row]===p);prev[c.row]=i});
+  C=list;E=null;t=0;shown=-1;free=false;playing=true;tops=[];
+  $('seek').max=C.length-1;$('play').textContent='Pause';$('feed').replaceChildren();
+}
+function route(b,j,rowH){
+  const i=b.x/DX,p=b.ps[j],a=C[p],x1=a.x+NW/2,x2=b.x-NW/2;
+  if(b.straight[j])return[[x1,a.y],[x2,b.y]];
+  const off=8+(i+j)%5*6,cy=a.row<b.row?b.top-off:b.top+rowH[b.row]+off,gx1=x1+14+(p%4)*7,gx2=x2-14-(i%4)*7;
+  return[[x1,a.y],[gx1,a.y],[gx1,cy],[gx2,cy],[gx2,b.y],[x2,b.y]];
+}
+function dot(x,y,r,col){g.fillStyle=col;g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+function feed(n){
+  const from=n>shown&&n-shown<30?shown+1:Math.max(0,n-29);
+  if(from!==shown+1)$('feed').replaceChildren();
+  for(let i=from;i<=n;i++){
+    const c=(extreme&&E?E.list:C)[i],row=document.createElement('div'),meta=document.createElement('small');
+    row.commit=c;meta.textContent=`#${i+1} ${R[c.row].name} · ${c.author}`;row.style.borderColor=c.col;
+    row.append(meta,c.message.split('\n')[0]);$('feed').append(row);
   }
-  const prev = [];
-  list.forEach((c,i) => {
-    c.col = hues[c.row % hues.length];
-    // straight only if the parent is the previous node of this row
-    c.straight = c.ps.map(p => prev[c.row] === p);
-    prev[c.row] = i;
-  });
-  C = list; E = null; t = 0; shown = -1; free = false; playing = true; tops = [];
-  $('seek').max = C.length-1; $('play').textContent = 'Pause'; $('feed').replaceChildren();
+  while($('feed').children.length>30)$('feed').firstChild.remove();
+  R.forEach(r=>r.shared=r.gave=r.got=0);
+  for(let i=0;i<=n;i++){const c=C[i];if(c.shared>1)R[c.row].shared++;c.ps.slice(1).forEach(p=>{if(C[p].row!==c.row){R[C[p].row].gave++;R[c.row].got++}})}
+  shown=n;$('seek').value=n;$('count').textContent=`${n+1}/${C.length}`;
 }
-
-// Wires run only in the gaps between columns and between rows
-function route(b, j, rowH) {
-  const i = b.x/DX, p = b.ps[j], a = C[p], x1 = a.x+NW/2, x2 = b.x-NW/2;
-  if (b.straight[j]) return [[x1,a.y],[x2,b.y]];
-  const off = 8 + (i+j)%5*6;
-  const cy = a.row < b.row ? b.top-off : b.top+rowH[b.row]+off;
-  const gx1 = x1+14+(p%4)*7, gx2 = x2-14-(i%4)*7;
-  return [[x1,a.y],[gx1,a.y],[gx1,cy],[gx2,cy],[gx2,b.y],[x2,b.y]];
-}
-
-// Draws part f (0 to 1) of a wire and returns where it ends
-function wire(pts, col, f) {
-  const len = pts.slice(1).map((q,i) => Math.hypot(q[0]-pts[i][0], q[1]-pts[i][1]));
-  const total = len.reduce((a,b) => a+b, 0);
-  g.beginPath(); g.moveTo(...pts[0]);
-  for (let i = 1; i < pts.length-1; i++) g.arcTo(...pts[i], ...pts[i+1], Math.min(10, len[i-1]/2, len[i]/2));
-  g.lineTo(...pts.at(-1));
-  g.setLineDash(f < 1 ? [total*f, total*2] : []);
-  g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.setLineDash([]);
-  let d = total*f, i = 0;
-  while (i < len.length-1 && d > len[i]) d -= len[i++];
-  const u = len[i] ? Math.min(1, d/len[i]) : 1;
-  return [pts[i][0]+(pts[i+1][0]-pts[i][0])*u, pts[i][1]+(pts[i+1][1]-pts[i][1])*u];
-}
-function dot(x, y, r, col) { g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-
-function node(c, age, ink, card) {
-  g.save(); g.translate(c.x - NW/2, c.top);
-  g.globalAlpha = Math.min(1, age*3+.05);
-  g.beginPath(); g.roundRect(0, 0, NW, c.h, 11);
-  g.shadowColor = '#0003'; g.shadowBlur = 12; g.fillStyle = card; g.fill();
-  g.shadowColor = 'transparent'; g.clip();
-  g.fillStyle = c.col; g.fillRect(0, 0, NW, HEAD);
-  g.fillStyle = '#fff'; g.font = '600 11px "Segoe UI",sans-serif';
-  g.fillText(`${c.shared > 1 ? '⇄ shared · ' : ''}${c.author} · ${c.date.toLocaleDateString()}`, 11, 16, NW-22);
-  g.fillStyle = ink; g.font = FONT;
-  c.lines.forEach((l,k) => g.fillText(l, 11, HEAD+18+k*LH));
-  g.restore();
-  dot(c.x-NW/2, c.y, 4.5, c.col); dot(c.x+NW/2, c.y, 4.5, c.col);
-}
-
-function feed(n) {
-  const from = n > shown && n-shown < 30 ? shown+1 : Math.max(0, n-29);
-  if (from !== shown+1) $('feed').replaceChildren();
-  for (let i = from; i <= n; i++) {
-    const c = (extreme && E ? E.list : C)[i], row = document.createElement('div'), meta = document.createElement('small');
-    row.commit = c;
-    meta.textContent = `#${i+1} ${R[c.row].name} · ${c.author}`; row.style.borderColor = c.col;
-    row.append(meta, c.message.split('\n')[0]);
-    $('feed').append(row);
-  }
-  while ($('feed').children.length > 30) $('feed').firstChild.remove();
-  // totals so far: shared commits, merges given to and received from other rows
-  R.forEach(r => r.shared = r.gave = r.got = 0);
-  for (let i = 0; i <= n; i++) {
-    const c = C[i];
-    if (c.shared > 1) R[c.row].shared++;
-    c.ps.slice(1).forEach(p => { if (C[p].row !== c.row) { R[C[p].row].gave++; R[c.row].got++; } });
-  }
-  shown = n; $('seek').value = n; $('count').textContent = `${n+1}/${C.length}`;
-}
-
-// ---- Extreme tree: one packed, slightly random cluster per day ----
-let extreme = false, E = null, smooth = false;
-const dayAt = n => E.days.findLast(d => d.from <= n) ?? E.days[0];
-const dayColors = ['#e8684a','#d99a1e','#2a9d9a','#4a86e8','#7b6fd6','#d65f99','#5a9e4b','#c2553d'];
-const rnd = i => { const x = Math.sin(i*91.7+3.1)*43758.5; return x - Math.floor(x); };
-const CW = NW+110, DW = 250, TAIL = 150;
-
-// Smooth branch curve; x only moves forward, so it stays inside the empty gap
-function curve(a, b, col, f) {
-  const k = (b[0]-a[0])*.55, len = (Math.abs(b[0]-a[0]) + Math.abs(b[1]-a[1]))*1.05;
-  g.beginPath(); g.moveTo(...a);
-  g.bezierCurveTo(a[0]+k, a[1], b[0]-k, b[1], ...b);
-  g.setLineDash(f < 1 ? [len*f, len*2] : []);
-  g.strokeStyle = col; g.lineWidth = 2.5; g.stroke(); g.setLineDash([]);
-}
-
-// Stack cards into k columns of similar height
-function pack(items, k) {
-  const goal = items.reduce((a,c) => a+c.h+34, 0)/k, cols = [[]];
-  let h = 0;
-  for (const c of items) {
-    if (h && h+c.h/2 > goal && cols.length < k) { cols.push([]); h = 0; }
-    cols.at(-1).push(c); h += c.h+34;
-  }
+const dayAt=n=>E.days.findLast(d=>d.from<=n)??E.days[0];
+const dayColors=['#e8684a','#d99a1e','#2a9d9a','#4a86e8','#7b6fd6','#d65f99','#5a9e4b','#c2553d'];
+const rnd=i=>{const x=Math.sin(i*91.7+3.1)*43758.5;return x-Math.floor(x)};
+const CW=NW+110,DW=250,TAIL=150;
+const tallest=cols=>Math.max(...cols.map(q=>q.reduce((a,c)=>a+c.h+34,0)));
+function pack(items,k){
+  const goal=items.reduce((a,c)=>a+c.h+34,0)/k,cols=[[]];let h=0;
+  for(const c of items){if(h&&h+c.h/2>goal&&cols.length<k){cols.push([]);h=0}cols.at(-1).push(c);h+=c.h+34}
   return cols;
 }
-function buildExtreme(aspect) {
-  const list = [...C].sort((a,b) => a.date-b.date), days = [];
-  list.forEach((c,i) => {
-    const key = c.date.toDateString();
-    if (days.at(-1)?.key !== key) days.push({key, from:i, items:[]});
-    days.at(-1).items.push(c);
-  });
-  let x = 0;
-  days.forEach((d,n) => {
-    // pick the column count that shows the day largest on this screen
-    let best, score = 0;
-    for (let k = 1; k <= Math.min(d.items.length, 14); k++) {
-      const cols = pack(d.items, k);
-      const h = Math.max(...cols.map(q => q.reduce((a,c) => a+c.h+34, 0)));
-      const fit = Math.min(aspect/(cols.length*CW+DW), 1/(h+140));
-      if (fit > score) { score = fit; best = cols; }
+function buildExtreme(aspect){
+  const list=[...C].sort((a,b)=>a.date-b.date),days=[];
+  list.forEach((c,i)=>{const key=c.date.toDateString();if(days.at(-1)?.key!==key)days.push({key,from:i,items:[]});days.at(-1).items.push(c)});
+  let x=0;
+  days.forEach((d,n)=>{
+    let best,score=0;
+    for(let k=1;k<=Math.min(d.items.length,14);k++){
+      const cols=pack(d.items,k),fit=Math.min(aspect/(cols.length*CW+DW),1/(tallest(cols)+140));
+      if(fit>score){score=fit;best=cols}
     }
-    d.col = dayColors[n % dayColors.length];
-    d.x = x; d.w = DW + best.length*CW + TAIL;
-    d.h = Math.max(...best.map(q => q.reduce((a,c) => a+c.h+34, 0)));
-    let i = d.from;
-    d.cards = [];
-    let prev = [];
-    best.forEach((q,k) => {
-      const used = q.reduce((a,c) => a+c.h+34, 0);
-      let y = -used/2 + (best.length === 1 && d.items.length === 1 ? (rnd(i)-.5)*220 : 0);
-      const column = [];
-      q.forEach(c => {
-        const left = x+DW+k*CW+40+rnd(i)*30, top = y+rnd(i+7)*16;
-        column.push({...c, i, from:[], first:k === 0, last:k === best.length-1, col:d.col, x:left+NW/2, top, y:top+12, gap:x+DW+k*CW, end:x+DW+(k+1)*CW});
-        y += c.h+34; i++;
+    d.col=dayColors[n%dayColors.length];d.x=x;d.w=DW+best.length*CW+TAIL;d.h=tallest(best);
+    let i=d.from,prev=[];d.cards=[];
+    best.forEach((q,k)=>{
+      const used=q.reduce((a,c)=>a+c.h+34,0),column=[];
+      let y=-used/2+(best.length===1&&d.items.length===1?(rnd(i)-.5)*220:0);
+      q.forEach(c=>{
+        const left=x+DW+k*CW+40+rnd(i)*30,top=y+rnd(i+7)*16;
+        column.push({...c,i,from:[],first:k===0,last:k===best.length-1,col:d.col,x:left+NW/2,top,y:top+12});
+        y+=c.h+34;i++;
       });
-      // link neighbouring columns in order, so curves never cross a card
-      if (prev.length) for (let j = 0, m = Math.max(prev.length, column.length); j < m; j++)
-        column[Math.floor(j*column.length/m)].from.push(prev[Math.floor(j*prev.length/m)]);
-      d.cards.push(...column); prev = column;
+      if(prev.length)for(let j=0,m=Math.max(prev.length,column.length);j<m;j++)column[Math.floor(j*column.length/m)].from.push(prev[Math.floor(j*prev.length/m)]);
+      d.cards.push(...column);prev=column;
     });
-    x += d.w;
+    x+=d.w;
   });
-  E = {list, days};
+  E={list,days};
 }
-function grid(W, H) {
-  const gap = 120*cam.s;
-  g.fillStyle = gridColor;
-  if (gap <= 8) return;
-  for (let x = ((W/2-cam.x*cam.s)%gap+gap)%gap; x < W; x += gap) g.fillRect(x,0,1,H);
-  for (let y = ((H/2-cam.y*cam.s)%gap+gap)%gap; y < H; y += gap) g.fillRect(0,y,W,1);
+function grid(W,H){
+  const gap=120*cam.s;g.fillStyle=gridColor;if(gap<=8)return;
+  for(let x=((W/2-cam.x*cam.s)%gap+gap)%gap;x<W;x+=gap)g.fillRect(x,0,1,H);
+  for(let y=((H/2-cam.y*cam.s)%gap+gap)%gap;y<H;y+=gap)g.fillRect(0,y,W,1);
 }
-function drawExtreme(n, t, dt, W, H, v) {
-  const day = dayAt(n);
-  if (!free && smooth) {
-    // glide: x follows progress exactly, zoom changes only gently
-    const px = day.x + day.w*(t-day.from)/day.items.length;
-    const tall = Math.max(...E.days.filter(d => d.x < px+W && d.x+d.w > px-W).map(d => d.h));
-    cam.s += (Math.max(.25, Math.min(.85, (H-30)/(tall+80))) - cam.s)*(1-Math.exp(-dt*.8));
-    cam.x = px - W*.2/cam.s; cam.y *= Math.exp(-dt*3);
-  } else if (!free) {
-    const s = Math.min(1, (W-40)/(day.w+DW), (H-30)/(day.h+140));
-    const e = 1 - Math.exp(-dt*Math.max(4, $('speed').value/3));
-    cam.s += (s-cam.s)*e; cam.x += (day.x+day.w/2-cam.x)*e; cam.y -= cam.y*e;
+function drawExtreme(n,t,dt,W,H,v){
+  const day=dayAt(n);
+  if(!free&&smooth){
+    const px=day.x+day.w*(t-day.from)/day.items.length;
+    const tall=Math.max(...E.days.filter(d=>d.x<px+W&&d.x+d.w>px-W).map(d=>d.h));
+    cam.s+=(Math.max(.25,Math.min(.85,(H-30)/(tall+80)))-cam.s)*(1-Math.exp(-dt*.8));
+    cam.x=px-W*.2/cam.s;cam.y*=Math.exp(-dt*3);
+  }else if(!free){
+    const s=Math.min(1,(W-40)/(day.w+DW),(H-30)/(day.h+140)),e=1-Math.exp(-dt*Math.max(4,$('speed').value/3));
+    cam.s+=(s-cam.s)*e;cam.x+=(day.x+day.w/2-cam.x)*e;cam.y-=cam.y*e;
   }
-  grid(W, H);
-  g.save(); g.translate(W/2,H/2); g.scale(cam.s,cam.s); g.translate(-cam.x,-cam.y);
-  const half = W/2/cam.s;
-  E.days.forEach((d,k) => {
-    if (d.from > n || d.x > cam.x+half || d.x+d.w+DW < cam.x-half) return;
-    const next = E.days[k+1], cards = d.cards.filter(c => c.i <= n);
-    const hub = [d.x+120, 0];
-    const out = c => [c.x+NW/2, c.y], into = c => [c.x-NW/2, c.y];
-    for (const c of d.cards.filter(c => c.i <= n)) {
-      const f = Math.min(1, (t+tail-c.i)*2+.15);
-      if (c.first) curve(hub, into(c), d.col, f);
-      c.from.forEach(p => curve(out(p), into(c), d.col, f));
-      if (c.last && next && next.from <= n) curve(out(c), [next.x+10,0], d.col, 1);
+  grid(W,H);
+  g.save();g.translate(W/2,H/2);g.scale(cam.s,cam.s);g.translate(-cam.x,-cam.y);
+  const half=W/2/cam.s;
+  E.days.forEach((d,k)=>{
+    if(d.from>n||d.x>cam.x+half||d.x+d.w+DW<cam.x-half)return;
+    const next=E.days[k+1],cards=d.cards.filter(c=>c.i<=n),hub=[d.x+120,0],out=c=>[c.x+NW/2,c.y],into=c=>[c.x-NW/2,c.y];
+    for(const c of cards){
+      const f=Math.min(1,(t+tail-c.i)*2+.15);
+      if(c.first)curve(hub,into(c),d.col,f);
+      c.from.forEach(p=>curve(out(p),into(c),d.col,f));
+      if(c.last&&next&&next.from<=n)curve(out(c),[next.x+10,0],d.col,1);
     }
-    for (const c of cards) node(c, t+tail-c.i+(c.i ? 0 : 1), v('--ink'), v('--card'));
-    // the date node
-    g.fillStyle = d.col; g.beginPath(); g.roundRect(d.x+10, -28, 110, 56, 28); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center';
-    g.font = '700 14px "Segoe UI",sans-serif';
-    g.fillText(d.items[0].date.toLocaleDateString(undefined,{day:'numeric',month:'short'}), d.x+65, -2);
-    g.font = '11px "Segoe UI",sans-serif';
-    g.fillText(`${d.items[0].date.getFullYear()} · ${d.items.length}`, d.x+65, 15);
-    g.textAlign = 'left';
+    for(const c of cards)node(c,t+tail-c.i+(c.i?0:1),v('--ink'),v('--card'));
+    g.fillStyle=d.col;g.beginPath();g.roundRect(d.x+10,-28,110,56,28);g.fill();
+    g.fillStyle='#fff';g.textAlign='center';g.font='700 14px "Segoe UI",sans-serif';
+    g.fillText(d.items[0].date.toLocaleDateString(undefined,{day:'numeric',month:'short'}),d.x+65,-2);
+    g.font='11px "Segoe UI",sans-serif';g.fillText(`${d.items[0].date.getFullYear()} · ${d.items.length}`,d.x+65,15);
+    g.textAlign='left';
   });
   g.restore();
 }
-
-function frame(now) {
+function frame(now){
   requestAnimationFrame(frame);
-  const dt = Math.min(.05, (now-last)/1000 || 0); last = now;
-  const W = cv.clientWidth, H = cv.clientHeight, d = devicePixelRatio;
-  if (cv.width !== Math.round(W*d) || cv.height !== Math.round(H*d)) { cv.width = W*d; cv.height = H*d; }
-  const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue(k);
-  g.setTransform(d,0,0,d,0,0); g.fillStyle = v('--bg'); g.fillRect(0,0,W,H);
-  if (!C.length) return;
-  if (extreme && !E) buildExtreme(W/H);
-  if (playing) {
-    let rate = +$('speed').value;
-    if (smooth && extreme) {
-      const d = dayAt(Math.floor(t)), last = E.days.at(-1);
-      rate *= (last.x+last.w)/C.length * d.items.length/d.w;
-    }
-    const left = C.length-1-t;
-    // ease out: braking starts gently and fades to zero at the last node
-    const k = Math.min(1, left/(rate*1.6));
-    const step = dt*Math.max(.04, rate*Math.pow(k*(2-k), 2/3));
-    t = left <= step ? C.length-1 : t + step;
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio;
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=W*d;cv.height=H*d}
+  const css=getComputedStyle(document.documentElement),v=k=>css.getPropertyValue(k);
+  g.setTransform(d,0,0,d,0,0);paint(v('--bg'),W,H);
+  if(!C.length)return;
+  if(extreme&&!E)buildExtreme(W/H);
+  if(playing){
+    let rate=+$('speed').value;
+    if(smooth&&extreme){const d=dayAt(Math.floor(t)),end=E.days.at(-1);rate*=(end.x+end.w)/C.length*d.items.length/d.w}
+    const left=C.length-1-t,k=Math.min(1,left/(rate*1.6)),step=dt*Math.max(.04,rate*Math.pow(k*(2-k),2/3));
+    t=left<=step?C.length-1:t+step;
   }
-  // after the end, keep time running so the last node finishes appearing
-  tail = t >= C.length-1 ? Math.min(2, tail + dt) : 0;
-  const n = Math.floor(t), f = t-n, next = C[n+1];
-  if (n !== shown) feed(n);
-  if (extreme) return drawExtreme(n, t, dt, W, H, v);
-
-  // Row heights come from the nodes on screen only, so rows stay close together
-  const half = W/2/cam.s + DX;
-  const first = Math.max(0, Math.floor((cam.x-half)/DX)), lastX = Math.min(C.length-1, Math.ceil((cam.x+half)/DX));
-  const rowH = R.map(() => HEAD+30);
-  for (let i = first; i <= Math.min(lastX, n+1); i++) rowH[C[i].row] = Math.max(rowH[C[i].row], C[i].h);
-  let y = 0;
-  const ease = 1 - Math.exp(-dt*10);
-  R.forEach((r,k) => { tops[k] ??= y; tops[k] += (y-tops[k])*ease; y += rowH[k]+CORR; });
-  const place = c => { c.top = tops[c.row]; c.y = c.top+12; };
-  C.forEach(place);
-
-  if (!free) {
-    const c = C[n], to = next ?? c, wide = Math.max(.45, Math.min(1, W/(DX*3.2)));
-    const s = Math.max(.45, Math.min(wide, (H-60)/y));
-    const e = 1 - Math.exp(-dt*Math.max(4, $('speed').value));
-    cam.s += (s-cam.s)*(smooth ? 1-Math.exp(-dt) : e);
-    const ahead = c.x + (to.x-c.x)*f - W*.15/cam.s;
-    cam.x += (ahead - cam.x)*(smooth ? 1 : e);
-    const cy = y*cam.s <= H-40 ? y/2-CORR : c.top + (to.top-c.top)*f + Math.min((c.h + (to.h-c.h)*f)/2, H*.3/cam.s);
-    cam.y += (cy - cam.y)*(1 - Math.exp(-dt*(smooth ? 1.2 : 5)));
+  tail=t>=C.length-1?Math.min(2,tail+dt):0;
+  const n=Math.floor(t),f=t-n,next=C[n+1];
+  if(n!==shown)feed(n);
+  if(extreme)return drawExtreme(n,t,dt,W,H,v);
+  const half=W/2/cam.s+DX,first=Math.max(0,Math.floor((cam.x-half)/DX)),lastX=Math.min(C.length-1,Math.ceil((cam.x+half)/DX));
+  const rowH=R.map(()=>HEAD+30);
+  for(let i=first;i<=Math.min(lastX,n+1);i++)rowH[C[i].row]=Math.max(rowH[C[i].row],C[i].h);
+  let y=0;const ease=1-Math.exp(-dt*10);
+  R.forEach((r,k)=>{tops[k]??=y;tops[k]+=(y-tops[k])*ease;y+=rowH[k]+CORR});
+  C.forEach(c=>{c.top=tops[c.row];c.y=c.top+12});
+  if(!free){
+    const c=C[n],to=next??c,wide=Math.max(.45,Math.min(1,W/(DX*3.2))),s=Math.max(.45,Math.min(wide,(H-60)/y)),e=1-Math.exp(-dt*Math.max(4,$('speed').value));
+    cam.s+=(s-cam.s)*(smooth?1-Math.exp(-dt):e);
+    const ahead=c.x+(to.x-c.x)*f-W*.15/cam.s;
+    cam.x+=(ahead-cam.x)*(smooth?1:e);
+    const cy=y*cam.s<=H-40?y/2-CORR:c.top+(to.top-c.top)*f+Math.min((c.h+(to.h-c.h)*f)/2,H*.3/cam.s);
+    cam.y+=(cy-cam.y)*(1-Math.exp(-dt*(smooth?1.2:5)));
   }
-  const gap = 120*cam.s;
-  g.fillStyle = gridColor;
-  if (gap > 8) {
-    for (let x = ((W/2-cam.x*cam.s)%gap+gap)%gap; x < W; x += gap) g.fillRect(x,0,1,H);
-    for (let y = ((H/2-cam.y*cam.s)%gap+gap)%gap; y < H; y += gap) g.fillRect(0,y,W,1);
-  }
-  g.save();
-  g.translate(W/2,H/2); g.scale(cam.s,cam.s); g.translate(-cam.x,-cam.y);
-  const left = cam.x-half, right = cam.x+half;
-  for (let i = first; i <= n; i++) C[i].ps.forEach((p,j) => wire(route(C[i], j, rowH), C[p].row === C[i].row ? C[i].col : C[p].col, 1));
-  // long wires that start left of the screen and end beyond it
-  for (let i = lastX+1; i <= n; i++) C[i].ps.forEach((p,j) => { if (C[p].x <= right) wire(route(C[i], j, rowH), C[p].col, 1); });
+  grid(W,H);
+  g.save();g.translate(W/2,H/2);g.scale(cam.s,cam.s);g.translate(-cam.x,-cam.y);
+  const left=cam.x-half,right=cam.x+half;
+  for(let i=first;i<=n;i++)C[i].ps.forEach((p,j)=>wire(route(C[i],j,rowH),C[p].row===C[i].row?C[i].col:C[p].col,1));
+  for(let i=lastX+1;i<=n;i++)C[i].ps.forEach((p,j)=>{if(C[p].x<=right)wire(route(C[i],j,rowH),C[p].col,1)});
   let tip;
-  next?.ps.forEach((p,j) => { const at = wire(route(next, j, rowH), C[p].col, f); if (!j) tip = at; });
-  for (let i = first; i <= Math.min(n, lastX); i++) if (C[i].x >= left) node(C[i], t+tail-i+(i?0:1), v('--ink'), v('--card'));
-  if (tip) dot(...tip, 5, next.col);
+  next?.ps.forEach((p,j)=>{const at=wire(route(next,j,rowH),C[p].col,f);if(!j)tip=at});
+  for(let i=first;i<=Math.min(n,lastX);i++)if(C[i].x>=left)node(C[i],t+tail-i+(i?0:1),v('--ink'),v('--card'));
+  if(tip)dot(...tip,5,next.col);
   g.restore();
-
-  // Branch labels pinned to the left edge
-  g.font = '600 12px "Segoe UI",sans-serif';
-  R.forEach((r,k) => {
-    const sy = Math.round(H/2 + (tops[k]-cam.y)*cam.s) - 24;
-    const text = `${r.name}   ⇄ ${r.shared} shared  ↗ ${r.gave} given  ↙ ${r.got} received`;
-    g.fillStyle = hues[k % hues.length];
-    g.beginPath(); g.roundRect(8, sy, g.measureText(text).width+20, 20, 10); g.fill();
-    g.fillStyle = '#fff'; g.fillText(text, 18, sy+14);
+  g.font='600 12px "Segoe UI",sans-serif';
+  R.forEach((r,k)=>{
+    const sy=Math.round(H/2+(tops[k]-cam.y)*cam.s)-24,text=`${r.name}   ⇄ ${r.shared} shared  ↗ ${r.gave} given  ↙ ${r.got} received`;
+    g.fillStyle=hues[k%hues.length];g.beginPath();g.roundRect(8,sy,g.measureText(text).width+20,20,10);g.fill();
+    g.fillStyle='#fff';g.fillText(text,18,sy+14);
   });
 }
-
-// The last loaded repository, ready to be written to a .history file
-let saved = null;
-function saveHistory() {
-  if (!saved) return $('msg').textContent = 'Load a repository link first';
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(saved.data)], {type:'application/json'}));
-  a.download = saved.name + '.history';
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-$('save').onclick = saveHistory;
-
-const api = async url => {
-  const res = await fetch(url);
-  if (!res.ok) throw Error(res.status === 404 ? 'Repository not found' : `GitHub refused (${res.status}), maybe the rate limit`);
-  return res.json();
+$('save').onclick=()=>{
+  if(!saved)return $('msg').textContent='Load a repository link first';
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(saved.data)],{type:'application/json'}));
+  a.download=saved.name+'.history';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
-
-async function loadRepo() {
-  const [o, r] = $('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').split('/');
-  if (!r) return $('msg').textContent = 'Type it as owner/repo';
-  const base = `https://api.github.com/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}`;
-  const all = new Map(); let heads = [], note = ''; $('load').disabled = true;
-  try {
-    const main = (await api(base)).default_branch;
-    heads = (await api(base+'/branches?per_page=100')).map(b => ({name:b.name, sha:b.commit.sha}))
-      .sort((a,b) => (b.name === main) - (a.name === main));
-    for (const h of heads) {
-      for (let page = 1; !all.has(h.sha) || page > 1; page++) {
-        $('msg').textContent = `Loading ${h.name}… ${all.size}`;
-        const data = await api(`${base}/commits?sha=${h.sha}&per_page=100&page=${page}`);
-        const fresh = data.filter(x => !all.has(x.sha));
-        fresh.forEach(x => all.set(x.sha, {sha:x.sha, parents:x.parents.map(p => p.sha), message:x.commit.message,
-          author:x.author?.login || x.commit.author.name, date:new Date(x.commit.author.date)}));
-        if (data.length < 100 || !fresh.length) break;
+const api=async url=>{const res=await fetch(url);if(!res.ok)throw Error(res.status===404?'Repository not found':`GitHub refused (${res.status}), maybe the rate limit`);return res.json()};
+async function loadRepo(){
+  const [o,r]=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').split('/');
+  if(!r)return $('msg').textContent='Type it as owner/repo';
+  const base=`https://api.github.com/repos/${encodeURIComponent(o)}/${encodeURIComponent(r)}`;
+  const all=new Map();let heads=[],note='';$('load').disabled=true;
+  try{
+    const main=(await api(base)).default_branch;
+    heads=(await api(base+'/branches?per_page=100')).map(b=>({name:b.name,sha:b.commit.sha})).sort((a,b)=>(b.name===main)-(a.name===main));
+    for(const h of heads){
+      for(let page=1;!all.has(h.sha)||page>1;page++){
+        $('msg').textContent=`Loading ${h.name}… ${all.size}`;
+        const data=await api(`${base}/commits?sha=${h.sha}&per_page=100&page=${page}`);
+        const fresh=data.filter(x=>!all.has(x.sha));
+        fresh.forEach(x=>all.set(x.sha,{sha:x.sha,parents:x.parents.map(p=>p.sha),message:x.commit.message,author:x.author?.login||x.commit.author.name,date:new Date(x.commit.author.date)}));
+        if(data.length<100||!fresh.length)break;
       }
     }
-  } catch (err) { note = ' · ' + err.message + (all.size ? ', INCOMPLETE' : ''); }
-  if (all.size) {
-    // save first (copy before layout adds its own fields), then play
-    saved = {name:`${o}-${r}${note ? '-incomplete' : ''}`, data:{heads, commits:[...all.values()].map(c => ({...c}))}};
-    saveHistory();
-    layout([...all.values()], heads);
+  }catch(err){note=' · '+err.message+(all.size?', INCOMPLETE':'')}
+  if(all.size){
+    saved={name:`${o}-${r}${note?'-incomplete':''}`,data:{heads,commits:[...all.values()].map(c=>({...c}))}};
+    $('save').onclick();layout([...all.values()],heads);
   }
-  $('msg').textContent = (all.size ? `${all.size} commits, ${heads.length} branches` : '') + note;
-  $('load').disabled = false;
+  $('msg').textContent=(all.size?`${all.size} commits, ${heads.length} branches`:'')+note;
+  $('load').disabled=false;
 }
-
-$('load').onclick = loadRepo;
-$('repo').onkeydown = e => { if (e.key === 'Enter' && !$('load').disabled) loadRepo(); };
-$('file').onchange = async e => {
-  const file = e.target.files[0]; if (!file) return;
-  e.target.value = '';
-  const text = await file.text();
-  if (text.trimStart().startsWith('{')) {
-    try {
-      const data = JSON.parse(text);
-      data.commits.forEach(c => c.date = new Date(c.date));
-      layout(data.commits, data.heads);
-      $('msg').textContent = `${data.commits.length} commits from ${file.name}`;
-    } catch { $('msg').textContent = 'That .history file is damaged'; }
+$('load').onclick=loadRepo;
+$('repo').onkeydown=e=>{if(e.key==='Enter'&&!$('load').disabled)loadRepo()};
+$('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';
+  const text=await file.text();
+  if(text.trimStart().startsWith('{')){
+    try{const data=JSON.parse(text);data.commits.forEach(c=>c.date=new Date(c.date));layout(data.commits,data.heads);$('msg').textContent=`${data.commits.length} commits from ${file.name}`}
+    catch{$('msg').textContent='That .history file is damaged'}
     return;
   }
-  const heads = new Map(); let main;
-  const list = text.split('\x1e').map(rec => {
-    const [sha, parents, author, date, message, refs] = rec.split('\x1f');
-    for (let ref of (refs||'').trim().split(', ')) {
-      const isHead = ref.startsWith('HEAD -> ');
-      ref = ref.replace('HEAD -> ','').replace(/^origin\//,'');
-      if (!ref || ref === 'HEAD' || ref.startsWith('tag: ') || ref.startsWith('refs/')) continue;
-      if (isHead) main = ref;
-      if (!heads.has(ref)) heads.set(ref, sha);
+  const heads=new Map();let main;
+  const list=text.split('\x1e').map(rec=>{
+    const [sha,parents,author,date,message,refs]=rec.split('\x1f');
+    for(let ref of (refs||'').trim().split(', ')){
+      const isHead=ref.startsWith('HEAD -> ');
+      ref=ref.replace('HEAD -> ','').replace(/^origin\//,'');
+      if(!ref||ref==='HEAD'||ref.startsWith('tag: ')||ref.startsWith('refs/'))continue;
+      if(isHead)main=ref;
+      if(!heads.has(ref))heads.set(ref,sha);
     }
-    return {sha, parents:(parents||'').split(' ').filter(Boolean), author, date:new Date(date), message:message||''};
-  }).filter(c => c.message);
-  if (!list.length || !heads.size) return $('msg').textContent = 'No commits or branches found. Use the new git log command.';
-  layout(list, [...heads].map(([name,sha]) => ({name,sha})).sort((a,b) => (b.name === main) - (a.name === main)));
-  $('msg').textContent = `${list.length} commits, ${heads.size} branches`;
+    return{sha,parents:(parents||'').split(' ').filter(Boolean),author,date:new Date(date),message:message||''};
+  }).filter(c=>c.message);
+  if(!list.length||!heads.size)return $('msg').textContent='No commits or branches found. Use the new git log command.';
+  layout(list,[...heads].map(([name,sha])=>({name,sha})).sort((a,b)=>(b.name===main)-(a.name===main)));
+  $('msg').textContent=`${list.length} commits, ${heads.size} branches`;
 };
-$('play').onclick = () => {
-  if (t >= C.length-1) { t = 0; playing = true; free = false; } else playing = !playing;
-  $('play').textContent = playing ? 'Pause' : 'Play';
+$('play').onclick=()=>{if(t>=C.length-1){t=0;playing=true;free=false}else playing=!playing;$('play').textContent=playing?'Pause':'Play'};
+$('restart').onclick=()=>{t=0;free=false;playing=true;$('play').textContent='Pause'};
+$('follow').onclick=()=>free=false;
+$('seek').oninput=e=>{t=+e.target.value;playing=free=false;$('play').textContent='Play'};
+$('speed').oninput=e=>$('rate').textContent=e.target.value+'/s';
+$('size').oninput=e=>$('feed').style.height=e.target.value+'px';
+$('extreme').onclick=()=>{extreme=!extreme;E=null;shown=-1;free=false;$('feed').replaceChildren()};
+$('smooth').onclick=()=>{smooth=!smooth;free=false;$('smooth').textContent='Smooth view: '+(smooth?'on':'off')};
+const base=[...hues],deep=[...dayColors];
+const THEMES={
+'Classic':['#f3f4fa','#252a3d','#ffffff','#ffffffe6','#e8eaf5','#e8684a','#7882b42e',base],
+'Classic Dark':['#151825','#e9ebf7','#23283b','#202436ee','#2d3248','#e8684a','#7882b42e',base],
+'Blueprint':['#0d2a4a','#e3f1ff','#143a63','#103257ee','#1d4a7a','#2f8fd8','#8cc4ff30',['#2f8fd8','#1f9c8f','#6a78d8','#c9822f','#b5639e','#4d9a62','#d0605a']],
+'Terminal':['#050a06','#b8f5c2','#0d1a10','#0a140cee','#152a1a','#1f9d46','#3ddc6a22',['#1f8f43','#4d8c1f','#127f6e','#8a7a12','#2c7d8c','#5f7a35','#a0601c']],
+'Sakura':['#fff1f4','#4a2332','#ffffff','#fffafbee','#fbdde5','#c94b74','#c94b7422',['#c94b74','#8b5cae','#b8653d','#4f8a72','#5877b5','#a84a4a','#96762a']],
+'Dracula':['#282a36','#f8f8f2','#383a4c','#303241ee','#44475a','#9a6ee0','#bd93f926',['#9a6ee0','#d1549d','#2b93a8','#c47a2c','#3d9a5b','#d35454','#6272a4']],
+'Desert':['#efe2c6','#3b2f1e','#fbf4e3','#f6ecd6ee','#e2d0a8','#a8542a','#7a5a2a26',['#a8542a','#2f7a70','#7a5c99','#9a7414','#3f6b99','#9c4466','#5f7a32']],
+'Nord':['#2e3440','#eceff4','#3b4252','#3b4252ee','#434c5e','#5e81ac','#5e81ac30',base],
+'Monokai':['#272822','#f8f8f2','#3e3d32','#3e3d32ee','#49483e','#d81b60','#d81b6030',base],
+'Solarized Light':['#fdf6e3','#073642','#fffbf0','#fffbf0ee','#eee8d5','#b58900','#b5890030',base],
+'Solarized Dark':['#002b36','#eee8d5','#073642','#073642ee','#0d4452','#268bd2','#268bd230',base],
+'Gruvbox':['#282828','#ebdbb2','#3c3836','#3c3836ee','#504945','#d65d0e','#d65d0e30',base],
+'Tokyo Night':['#1a1b26','#c0caf5','#24283b','#24283bee','#343a55','#7aa2f7','#7aa2f730',base],
+'Catppuccin':['#1e1e2e','#cdd6f4','#313244','#313244ee','#45475a','#8a5cd0','#8a5cd030',base],
+'Rose Pine':['#191724','#e0def4','#26233a','#26233aee','#393552','#b4637a','#b4637a30',base],
+'Ocean':['#06222f','#d9f4ff','#0c3547','#0c3547ee','#134a61','#0e8fb3','#0e8fb330',base],
+'Forest':['#0f1f17','#e3f2e6','#1a3326','#1a3326ee','#254535','#3d8f5a','#3d8f5a30',base],
+'Sunset':['#2b1430','#ffe8d9','#45204a','#45204aee','#5c2d5e','#e8633f','#e8633f30',base],
+'Cyberpunk':['#10061f','#f5f0ff','#201036','#201036ee','#34195a','#e0218a','#e0218a30',base],
+'Matrix':['#000000','#7dff8a','#08140a','#08140aee','#0f2a14','#149c35','#149c3530',base],
+'Midnight':['#000000','#e8e8ee','#141418','#141418ee','#25252d','#5b6cf0','#5b6cf030',base],
+'Coffee':['#241a15','#f1e3d3','#372a22','#372a22ee','#4a392e','#b07a45','#b07a4530',base],
+'Lavender':['#f4f0ff','#2f2650','#ffffff','#ffffffee','#e6defa','#7b5fd0','#7b5fd030',base],
+'Mint':['#eefaf5','#17382c','#ffffff','#ffffffee','#d6f0e4','#1f9a73','#1f9a7330',base],
+'Paper':['#fafaf7','#222222','#ffffff','#ffffffee','#ebebe4','#444444','#44444430',base],
+'High Contrast':['#000000','#ffffff','#000000','#000000ee','#2a2a2a','#0066ff','#0066ff30',base],
+'Arctic':['#eef6fb','#14324a','#ffffff','#ffffffee','#d8eaf5','#2577b5','#2577b530',base]
 };
-$('restart').onclick = () => { t = 0; free = false; playing = true; $('play').textContent = 'Pause'; };
-$('follow').onclick = () => free = false;
-$('seek').oninput = e => { t = +e.target.value; playing = free = false; $('play').textContent = 'Play'; };
-$('speed').oninput = e => $('rate').textContent = e.target.value+'/s';
-$('size').oninput = e => $('feed').style.height = e.target.value+'px';
-$('extreme').onclick = () => {
-  extreme = !extreme; E = null; shown = -1; free = false;
-  $('feed').replaceChildren();
-  $('extreme').textContent = extreme ? 'Disable extreme tree' : 'Enable extreme tree';
-};
-$('smooth').onclick = () => {
-  smooth = !smooth; free = false;
-  $('smooth').textContent = 'Smooth view: ' + (smooth ? 'on' : 'off');
-};
-// name: background, text, card, panel, controls, accent, grid, branch colors
-const base = [...hues], deep = [...dayColors];
-const THEMES = {
-  'Classic':      ['#f3f4fa','#252a3d','#ffffff','#ffffffe6','#e8eaf5','#e8684a','#7882b42e',base],
-  'Classic Dark': ['#151825','#e9ebf7','#23283b','#202436ee','#2d3248','#e8684a','#7882b42e',base],
-  'Blueprint':    ['#0d2a4a','#e3f1ff','#143a63','#103257ee','#1d4a7a','#2f8fd8','#8cc4ff30',['#2f8fd8','#1f9c8f','#6a78d8','#c9822f','#b5639e','#4d9a62','#d0605a']],
-  'Terminal':     ['#050a06','#b8f5c2','#0d1a10','#0a140cee','#152a1a','#1f9d46','#3ddc6a22',['#1f8f43','#4d8c1f','#127f6e','#8a7a12','#2c7d8c','#5f7a35','#a0601c']],
-  'Sakura':       ['#fff1f4','#4a2332','#ffffff','#fffafbee','#fbdde5','#c94b74','#c94b7422',['#c94b74','#8b5cae','#b8653d','#4f8a72','#5877b5','#a84a4a','#96762a']],
-  'Dracula':      ['#282a36','#f8f8f2','#383a4c','#303241ee','#44475a','#9a6ee0','#bd93f926',['#9a6ee0','#d1549d','#2b93a8','#c47a2c','#3d9a5b','#d35454','#6272a4']],
-  'Desert':       ['#efe2c6','#3b2f1e','#fbf4e3','#f6ecd6ee','#e2d0a8','#a8542a','#7a5a2a26',['#a8542a','#2f7a70','#7a5c99','#9a7414','#3f6b99','#9c4466','#5f7a32']]
-};
-function applyTheme(name) {
-  const th = THEMES[name] ? name : 'Classic Dark', v = THEMES[th];
-  ['bg','ink','card','panel','ctl','accent','grid'].forEach((k,i) => document.documentElement.style.setProperty('--'+k, v[i]));
-  document.documentElement.style.colorScheme = parseInt(v[0].slice(1,3),16) < 128 ? 'dark' : 'light';
-  gridColor = v[6];
-  hues.splice(0, hues.length, ...v[7]);
-  dayColors.splice(0, dayColors.length, ...(v[7] === base ? deep : v[7]));
-  C.forEach(c => c.col = hues[c.row % hues.length]);
-  E?.days.forEach((d,i) => { d.col = dayColors[i % dayColors.length]; d.cards.forEach(c => c.col = d.col); });
-  for (const row of $('feed').children) row.style.borderColor = row.commit.col;
-  current = th;
-  for (const b of $('menu').children) b.setAttribute('aria-checked', b.dataset.name === th);
-  try { localStorage.setItem('commitvisualizer-theme', th); } catch {}
+let current='Classic Dark';
+function applyTheme(name){
+  const th=THEMES[name]?name:'Classic Dark',v=THEMES[th];
+  ['bg','ink','card','panel','ctl','accent','grid'].forEach((k,i)=>document.documentElement.style.setProperty('--'+k,v[i]));
+  document.documentElement.style.colorScheme=parseInt(v[0].slice(1,3),16)<128?'dark':'light';
+  gridColor=v[6];hues.splice(0,hues.length,...v[7]);dayColors.splice(0,dayColors.length,...(v[7]===base?deep:v[7]));
+  C.forEach(c=>c.col=hues[c.row%hues.length]);
+  E?.days.forEach((d,i)=>{d.col=dayColors[i%dayColors.length];d.cards.forEach(c=>c.col=d.col)});
+  for(const row of $('feed').children)row.style.borderColor=row.commit.col;
+  current=th;
+  for(const b of $('menu').children)b.setAttribute('aria-checked',b.dataset.name===th);
+  try{localStorage.setItem('commitvisualizer-theme',th)}catch{}
 }
-let current = 'Classic Dark';
-function stepTheme(by) {
-  const names = Object.keys(THEMES);
-  applyTheme(names[(names.indexOf(current) + by + names.length) % names.length]);
-}
-$('prev').onclick = () => stepTheme(-1);
-$('next').onclick = () => stepTheme(1);
-function openMenu(open) { $('menu').hidden = !open; $('theme').setAttribute('aria-expanded', open); }
-for (const [name, v] of Object.entries(THEMES)) {
-  const b = document.createElement('button'), swatch = document.createElement('i');
-  b.dataset.name = name; b.setAttribute('role','menuitemradio');
-  swatch.style.background = v[0]; swatch.style.borderColor = v[5];
-  b.append(swatch, name); b.onclick = () => { applyTheme(name); openMenu(false); };
+function stepTheme(by){const names=Object.keys(THEMES);applyTheme(names[(names.indexOf(current)+by+names.length)%names.length])}
+$('prev').onclick=()=>stepTheme(-1);
+$('next').onclick=()=>stepTheme(1);
+function openMenu(open){$('menu').hidden=!open;$('theme').setAttribute('aria-expanded',open)}
+for(const [name,v] of Object.entries(THEMES)){
+  const b=document.createElement('button'),swatch=document.createElement('i');
+  b.dataset.name=name;b.setAttribute('role','menuitemradio');
+  swatch.style.background=v[0];swatch.style.borderColor=v[5];
+  b.append(swatch,name);b.onclick=()=>{applyTheme(name);openMenu(false)};
   $('menu').append(b);
 }
-$('theme').onclick = () => openMenu($('menu').hidden);
-addEventListener('pointerdown', e => { if (!$('themes').contains(e.target)) openMenu(false); });
-addEventListener('keydown', e => { if (e.key === 'Escape') openMenu(false); });
-// Drag to look around, wheel to zoom
-cv.onpointerdown = e => cv.setPointerCapture(e.pointerId);
-cv.onpointermove = e => { if (e.buttons) { free = true; cam.x -= e.movementX/cam.s; cam.y -= e.movementY/cam.s; } };
-cv.onwheel = e => { e.preventDefault(); free = true; cam.s = Math.max(.05, Math.min(2, cam.s*(e.deltaY < 0 ? 1.1 : .9))); };
+$('theme').onclick=()=>openMenu($('menu').hidden);
+addEventListener('pointerdown',e=>{if(!$('themes').contains(e.target))openMenu(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape')openMenu(false)});
+cv.onpointerdown=e=>cv.setPointerCapture(e.pointerId);
+cv.onpointermove=e=>{if(e.buttons){free=true;cam.x-=e.movementX/cam.s;cam.y-=e.movementY/cam.s}};
+cv.onwheel=e=>{e.preventDefault();free=true;cam.s=Math.max(.05,Math.min(2,cam.s*(e.deltaY<0?1.1:.9)))};
+const demo=[],tip={};
+function add(sha,branch,extra,message){
+  const parents=[tip[branch]??tip.main,extra&&tip[extra]].filter(Boolean);
+  demo.push({sha,parents,message,author:branch==='main'?'Linus':'Ada',date:new Date(2026,0,1+Math.floor(demo.length/7))});
+  tip[branch]=sha;
+}
+for(let i=0;i<60;i++){
+  const b=i<3?'main':['main','dev','linux'][i%3],extra=i%9===0&&i?'dev':i%12===7?'main':null;
+  add('d'+i,b,extra!==b&&extra,i===20?'feat: a very long message\n\n'+'- one more detail line\n'.repeat(14):extra?'Merge '+extra:'fix: change #'+i);
+}
+layout(demo,['main','dev','linux'].map(name=>({name,sha:tip[name]})));
+let stored;try{stored=localStorage.getItem('commitvisualizer-theme')}catch{}
+applyTheme(stored);requestAnimationFrame(frame);
+</script>
+<style>
+select,#q{font:inherit;color:inherit;background:var(--ctl);border:0;border-radius:18px;padding:7px 12px}
+#info{position:fixed;right:12px;top:130px;width:min(340px,85vw);max-height:55vh;overflow:auto;background:var(--card);border-radius:14px;box-shadow:0 10px 30px #0005;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;z-index:6}
+#info[hidden]{display:none}
+</style>
+<div id="info" hidden></div>
+<script>
+const opt={view:'branches',node:'card',link:'circuit',anim:'grow',color:'branch',scale:1,radius:11,glow:12,msg:true,who:true};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('cv-opt')))}catch{}
+const bar=document.createElement('div');bar.className='p';
+const sel=(k,label,o)=>`<span>${label} <select data-k="${k}">${Object.entries(o).map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></span>`;
+const range=(k,label,a,b,s)=>`<span>${label} <input type="range" data-k="${k}" min="${a}" max="${b}" step="${s}"></span>`;
+bar.innerHTML=sel('view','View',{branches:'Left to right (classic)',days:'Day clusters',rtl:'Right to left',up:'Bottom to top',down:'Top to bottom',spiral:'Spiral',tower:'3D tower',tunnel:'3D tunnel'})
++sel('node','Node',{card:'Card (classic)',glass:'Glass',outline:'Outline',pill:'Pill',orb:'Orb',hex:'Hexagon',terminal:'Terminal',sticky:'Sticky note'})
++sel('link','Line',{circuit:'Circuit',curve:'Curve',straight:'Straight'})
++sel('anim','Animation',{grow:'Grow (classic)',flow:'Flowing dashes',particles:'Particles',comet:'Comet',neon:'Neon pulse',electric:'Electric',beads:'Beads',arrows:'Moving arrows'})
++sel('color','Color by',{branch:'Branch or day',author:'Author',month:'Month'})
++range('scale','Size',.5,1.15,.05)+range('radius','Corners',0,28,1)+range('glow','Shadow',0,35,1)
++'<label><input type="checkbox" data-k="msg"> Message</label><label><input type="checkbox" data-k="who"> Author</label><input id="q" placeholder="Search commits (Enter)" aria-label="Search commits"><button id="png">Save PNG</button><button id="full">Full screen</button>';
+document.querySelector('.p').after(bar);
+$('extreme').hidden=true;
+let yaw=0,pitch=0,panX=0,panY=0,off=null,hits=[],query='';
+const hash=s=>[...s].reduce((a,ch)=>(a*31+ch.charCodeAt(0))>>>0,7);
+const found=c=>(c.message+' '+c.author+' '+c.sha).toLowerCase().includes(query);
+const flat=()=>opt.view==='branches'||opt.view==='days';
+function setView(){
+  extreme=opt.view==='days';E=null;off=null;shown=-1;free=false;panX=panY=yaw=0;
+  pitch=opt.view==='tower'?.18:0;$('feed').replaceChildren();
+}
+for(const el of bar.querySelectorAll('[data-k]')){
+  const k=el.dataset.k,box=el.type==='checkbox';
+  el[box?'checked':'value']=opt[k];
+  el.oninput=()=>{opt[k]=box?el.checked:el.type==='range'?+el.value:el.value;if(k==='view')setView();try{localStorage.setItem('cv-opt',JSON.stringify(opt))}catch{}};
+}
+const oldLayout=layout;layout=(a,b)=>{oldLayout(a,b);off=null;panX=panY=0;$('info').hidden=true};
 
-const demo = [], tip = {};
-function add(sha, branch, extra, message) {
-  const parents = [tip[branch] ?? tip.main, extra && tip[extra]].filter(Boolean);
-  demo.push({sha, parents, message, author:branch === 'main' ? 'Linus' : 'Ada', date:new Date(2026,0,1+Math.floor(demo.length/7))});
-  tip[branch] = sha;
+// ---- node styles ----
+node=function(c,age,ink,card){
+  const col=opt.color==='branch'?c.col:hues[hash(opt.color==='author'?c.author:c.date.getFullYear()+'-'+c.date.getMonth())%hues.length];
+  const s=opt.node,h=c.h,r=opt.radius,who=opt.who?`${c.author} · ${c.date.toLocaleDateString()}${c.shared>1?' · ⇄ shared':''}`:c.date.toLocaleDateString();
+  const lines=opt.msg?c.lines:[],first=opt.msg?c.message.split('\n')[0]:'';
+  g.save();g.translate(c.x,c.top+12);g.scale(opt.scale,opt.scale);g.translate(-NW/2,-12);
+  g.globalAlpha*=Math.min(1,age*3+.05)*(query&&!found(c)?.15:1);
+  const m=g.getTransform(),d=devicePixelRatio;
+  hits.push({c,x:m.e/d,y:m.f/d,w:NW*m.a/d,h:(['pill','orb','hex'].includes(s)?70:h)*m.d/d});
+  const shadow=()=>{g.shadowColor=s==='glass'?col:'#0004';g.shadowBlur=opt.glow};
+  const text=(str,x,y,color,font,max=NW-22)=>{g.fillStyle=color;g.font=font;g.fillText(str,x,y,max)};
+  const small='600 11px "Segoe UI",sans-serif';
+  if(s==='pill'||s==='orb'||s==='hex'){
+    g.fillStyle=col;g.fillRect(0,11,NW,2);shadow();g.beginPath();
+    if(s==='pill')g.roundRect(0,-10,NW,44,22);
+    else if(s==='orb')g.arc(NW/2,12,34,0,7);
+    else for(let i=0;i<6;i++)g.lineTo(NW/2+42*Math.cos(i*Math.PI/3),12+42*Math.sin(i*Math.PI/3));
+    g.closePath();
+    if(s==='orb'){const gr=g.createRadialGradient(NW/2-12,0,4,NW/2,12,34);gr.addColorStop(0,'#fff');gr.addColorStop(.45,col);gr.addColorStop(1,col);g.fillStyle=gr}
+    else g.fillStyle=s==='hex'?card:col;
+    g.fill();g.shadowColor='transparent';g.textAlign='center';
+    if(s==='pill'){text(who,NW/2,7,'#fff',small);text(first,NW/2,24,'#fff',FONT)}
+    else{
+      if(s==='hex'){g.strokeStyle=col;g.lineWidth=4;g.stroke()}
+      text(c.author.slice(0,2).toUpperCase(),NW/2,18,s==='hex'?ink:'#fff','700 17px "Segoe UI",sans-serif');
+      text(first,NW/2,70,ink,FONT);if(opt.who)text(who,NW/2,86,ink,small);
+    }
+  }else{
+    if(s==='sticky'){g.translate(NW/2,h/2);g.rotate((hash(c.sha)%7-3)*.008);g.translate(-NW/2,-h/2)}
+    const term=s==='terminal';
+    g.beginPath();g.roundRect(0,0,NW,h,s==='sticky'?2:r);shadow();
+    g.fillStyle=term?'#0b1020':s==='glass'?col+'30':card;g.fill();g.shadowColor='transparent';
+    g.save();g.clip();
+    if(s==='card'){g.fillStyle=col;g.fillRect(0,0,NW,HEAD)}
+    if(s==='sticky'){g.fillStyle=col+'55';g.fillRect(0,0,NW,h)}
+    g.restore();
+    if(s==='outline'||s==='glass'||term){g.strokeStyle=col;g.lineWidth=s==='outline'?3:1.5;g.stroke()}
+    text(term?'$ '+who:who,11,16,s==='card'?'#fff':term?col:ink,term?'11px Consolas,monospace':small);
+    lines.forEach((l,k)=>text(l,11,HEAD+18+k*LH,term?'#b8f5c2':ink,term?'12px Consolas,monospace':FONT));
+    if(!c.noports){dot(0,12,4.5,col);dot(NW,12,4.5,col)}
+  }
+  g.restore();
+};
+
+// ---- lines and their animations ----
+const bez=(a,b,vert)=>{
+  const p1=vert?[a[0],(a[1]+b[1])/2]:[(a[0]+b[0])/2,a[1]],p2=vert?[b[0],p1[1]]:[p1[0],b[1]];
+  return Array.from({length:21},(_,i)=>{const u=i/20,v=1-u;return[0,1].map(j=>v*v*v*a[j]+3*v*v*u*p1[j]+3*v*u*u*p2[j]+u*u*u*b[j])});
+};
+let shape=(a,b,vert)=>opt.link==='straight'?[a,b]:opt.link==='curve'?bez(a,b,vert):vert?[a,[a[0],(a[1]+b[1])/2],[b[0],(a[1]+b[1])/2],b]:[a,[(a[0]+b[0])/2,a[1]],[(a[0]+b[0])/2,b[1]],b];
+const oldRoute=route;route=(b,j,rowH)=>{const p=oldRoute(b,j,rowH);return opt.link==='circuit'||opt.link==='rounded'?p:shape(p[0],p.at(-1))};
+curve=(a,b,col,f)=>wire(opt.link==='circuit'?bez(a,b):shape(a,b),col,f);
+wire=function(pts,col,f){
+  const seg=pts.slice(1).map((q,i)=>Math.hypot(q[0]-pts[i][0],q[1]-pts[i][1])),total=seg.reduce((a,b)=>a+b,0);
+  const at=d=>{let i=0;while(i<seg.length-1&&d>seg[i])d-=seg[i++];const u=seg[i]?Math.min(1,d/seg[i]):1,p=pts[i],q=pts[i+1];return[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u,Math.atan2(q[1]-p[1],q[0]-p[0]),i]};
+  const end=total*f,tip=at(end),a=opt.anim,time=performance.now()/1000;
+  let part=[...pts.slice(0,tip[3]+1),[tip[0],tip[1]]];
+  if(a==='electric'){part=[];for(let d=0;d<end;d+=14){const p=at(d),j=d?Math.sin(d*7+Math.floor(time*14)*3)*4:0;part.push([p[0]-Math.sin(p[2])*j,p[1]+Math.cos(p[2])*j])}part.push([tip[0],tip[1]])}
+  const path=()=>{g.beginPath();g.moveTo(...part[0]);for(let i=1;i<part.length-1;i++)g.arcTo(...part[i],...part[i+1],Math.min(opt.link==='rounded'?40:8,Math.hypot(part[i][0]-part[i-1][0],part[i][1]-part[i-1][1])/2,Math.hypot(part[i+1][0]-part[i][0],part[i+1][1]-part[i][1])/2));g.lineTo(...part.at(-1));g.stroke()};
+  g.save();g.strokeStyle=g.fillStyle=col;g.lineWidth=2.5;g.lineCap='round';
+  if(a==='flow'){g.setLineDash([10,8]);g.lineDashOffset=-time*40}
+  if(a==='beads'){g.setLineDash([0,10]);g.lineWidth=6;g.lineDashOffset=-time*15}
+  if(a==='neon'){g.shadowColor=col;g.shadowBlur=10+8*Math.sin(time*4)}
+  if(a==='comet'||a==='particles')g.globalAlpha*=.35;
+  path();
+  if(a==='comet'){g.globalAlpha/=.35;g.lineWidth=5;g.setLineDash([45,total+45]);g.lineDashOffset=45-(time*220)%(total+45);path()}
+  if(a==='particles'){g.globalAlpha/=.35;for(let d=(time*70)%40;d<end;d+=40){const p=at(d);dot(p[0],p[1],3.2,col)}}
+  if(a==='arrows')for(let d=(time*40)%55;d<end;d+=55){const p=at(d);g.save();g.translate(p[0],p[1]);g.rotate(p[2]);g.beginPath();g.moveTo(7,0);g.lineTo(-5,-6);g.lineTo(-5,6);g.fill();g.restore()}
+  g.restore();return[tip[0],tip[1]];
+};
+
+// ---- new views (flat and 3D) ----
+function positions(){
+  const v=opt.view,rowH=R.map((_,k)=>C.reduce((a,c)=>c.row===k?Math.max(a,c.h):a,60));
+  const rowY=rowH.map((_,k)=>rowH.slice(0,k).reduce((a,h)=>a+h+60,0));
+  let run=0;
+  off=C.map((c,i)=>{
+    const y=run;run+=Math.max(c.h,90)+50;
+    if(v==='up'||v==='down')return[c.row*(NW+70),v==='up'?-y:y,0];
+    if(v==='rtl')return[-i*DX,rowY[c.row],0];
+    if(v==='spiral'){const q=Math.sqrt(i)*3.2;return[Math.cos(q)*q*110,Math.sin(q)*q*110,0]}
+    if(v==='tower')return[Math.sin(i*.62)*620,-i*55,Math.cos(i*.62)*620];
+    const q=c.row/R.length*Math.PI*2+1.2+(i%3)*.25;return[Math.cos(q)*520,Math.sin(q)*380,-i*240];
+  });
 }
-for (let i = 0; i < 60; i++) {
-  const b = i < 3 ? 'main' : ['main','dev','linux'][i%3];
-  const extra = i%9 === 0 && i ? 'dev' : i%12 === 7 ? 'main' : null;
-  add('d'+i, b, extra !== b && extra, i === 20 ? 'feat: a very long message\n\n' + '- one more detail line\n'.repeat(14) : extra ? 'Merge '+extra : 'fix: change #'+i);
+const classicFrame=frame;
+frame=function(now){
+  hits=[];
+  if(flat())return classicFrame(now);
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  const W=cv.clientWidth,H=cv.clientHeight,d=devicePixelRatio;
+  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=W*d;cv.height=H*d}
+  const css=getComputedStyle(document.documentElement),v=k=>css.getPropertyValue(k);
+  g.setTransform(d,0,0,d,0,0);paint(v('--bg'),W,H);
+  if(!C.length)return;
+  if(!off)positions();
+  if(playing){const left=C.length-1-t,rate=+$('speed').value,k=Math.min(1,left/(rate*1.6)),step=dt*Math.max(.04,rate*Math.pow(k*(2-k),2/3));t=left<=step?C.length-1:t+step}
+  tail=t>=C.length-1?Math.min(2,tail+dt):0;
+  const n=Math.floor(t),u=t-n;if(n!==shown)feed(n);
+  const a=off[n],b=off[n+1]??a,cur=a.map((x,i)=>x+(b[i]-x)*u);
+  const tower=opt.view==='tower',focus=tower?[0,cur[1],0]:cur;
+  const ry=yaw+(tower?t*.62-Math.PI:0),F=tower?1500:900;
+  const proj=p=>{
+    const x=p[0]-focus[0],y=p[1]-focus[1],z=p[2]-focus[2];
+    const x1=x*Math.cos(ry)-z*Math.sin(ry),z1=x*Math.sin(ry)+z*Math.cos(ry);
+    const y1=y*Math.cos(pitch)-z1*Math.sin(pitch),z2=y*Math.sin(pitch)+z1*Math.cos(pitch);
+    if(F+z2<200)return null;
+    const s=F/(F+z2)*cam.s*(tower?.65:1);
+    return{xy:[W/2+panX+x1*s,H/2+panY+y1*s],s,z:z2};
+  };
+  const from=Math.max(0,n-150),P=[];
+  for(let i=from;i<=Math.min(n+1,C.length-1);i++)P[i]=proj(off[i]);
+  const vert=opt.view==='up'||opt.view==='down';
+  for(let i=from;i<P.length;i++)C[i].ps.forEach(p=>{P[p]??=proj(off[p]);if(P[i]&&P[p])wire(shape(P[p].xy,P[i].xy,vert),C[i].col,i>n?u:1)});
+  const order=[];for(let i=from;i<=n;i++)if(P[i])order.push(i);
+  order.sort((i,j)=>P[j].z-P[i].z);
+  for(const i of order){
+    const{xy,s}=P[i],c=C[i];
+    if(xy[0]<-NW*s||xy[0]>W+NW*s||xy[1]<-400*s||xy[1]>H+200*s)continue;
+    g.save();g.translate(...xy);g.scale(s,s);
+    g.globalAlpha=Math.max(.2,Math.min(1,1.3-P[i].z/5000));
+    node({...c,x:0,top:-12,noports:true},t+tail-i+(i?0:1),v('--ink'),v('--card'));
+    g.restore();
+  }
+};
+
+// ---- mouse, search, buttons, keys ----
+const oldMove=cv.onpointermove;let down=[0,0];
+cv.onpointermove=e=>{
+  if(flat())return oldMove(e);
+  if(!e.buttons)return;
+  if((opt.view==='tower'||opt.view==='tunnel')!==e.shiftKey){yaw+=e.movementX*.005;pitch=Math.max(-1.2,Math.min(1.2,pitch+e.movementY*.005))}
+  else{panX+=e.movementX;panY+=e.movementY}
+};
+cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+cv.addEventListener('pointerup',e=>{
+  if(Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  const x=e.offsetX,y=e.offsetY,h=hits.findLast(h=>x>=h.x&&x<=h.x+h.w&&y>=h.y&&y<=h.y+h.h),box=$('info');
+  box.hidden=!h;if(!h)return;
+  const c=h.c;box.textContent=`${c.author}\n${c.date.toLocaleString()}\n${R[c.row].name}\n${c.sha}\n\n${c.message}\n\n`;
+  const repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$|\/$/g,'');
+  if(saved&&repo){const l=document.createElement('a');l.href=`https://github.com/${repo}/commit/${c.sha}`;l.target='_blank';l.rel='noopener';l.textContent='Open on GitHub';l.style.color='var(--accent)';box.append(l)}
+});
+$('follow').addEventListener('click',()=>{panX=panY=yaw=0});
+$('q').oninput=e=>query=e.target.value.toLowerCase();
+$('q').onkeydown=e=>{
+  if(e.key!=='Enter'||!query)return;
+  const list=extreme&&E?E.list:C;
+  for(let k=1;k<=list.length;k++){const i=(Math.floor(t)+k)%list.length;if(found(list[i])){t=i;playing=free=false;panX=panY=0;$('play').textContent='Play';break}}
+};
+$('png').onclick=()=>{const l=document.createElement('a');l.href=cv.toDataURL();l.download='commit-graph.png';l.click()};
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+addEventListener('keydown',e=>{
+  if(e.key==='Escape')$('info').hidden=true;
+  if(e.target.matches('input,select,button'))return;
+  if(e.key===' '){e.preventDefault();$('play').click()}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){t=Math.max(0,Math.min(C.length-1,Math.floor(t)+(e.key==='ArrowRight'?1:-1)));playing=false;$('play').textContent='Play'}
+  if(e.key==='f')$('follow').click();
+  if(e.key==='/'){e.preventDefault();$('q').focus()}
+});
+setView();
+</script>
+<script>
+const NEW={resolve:'Resolve style',unreal:'Unreal style',blender:'Blender style',bubble:'Bubble',soft:'Soft raised',neonbox:'Neon frame',gradient:'Gradient',stripe:'Side stripe',bracket:'Brackets',underline:'Underline',ticket:'Ticket',tag:'Tag',speech:'Speech bubble',window:'App window',folder:'Folder',chip:'Microchip',polaroid:'Photo frame',octagon:'Octagon',diamond:'Diamond',ring:'Ring'};
+const oldNode=node;
+node=function(c,age,ink,card){
+  const s=opt.node;if(!NEW[s])return oldNode(c,age,ink,card);
+  const col=opt.color==='branch'?c.col:hues[hash(opt.color==='author'?c.author:c.date.getFullYear()+'-'+c.date.getMonth())%hues.length];
+  const h=c.h,r=Math.max(opt.radius,16),day=c.date.toLocaleDateString(),who=opt.who?c.author+' · '+day:day;
+  const lines=opt.msg?c.lines:[],small=s==='diamond'||s==='ring';
+  g.save();g.translate(c.x,c.top+12);g.scale(opt.scale,opt.scale);g.translate(-NW/2,-12);
+  g.globalAlpha*=Math.min(1,age*3+.05)*(query&&!found(c)?.15:1);
+  const m=g.getTransform(),d=devicePixelRatio;
+  hits.push({c,x:m.e/d,y:m.f/d,w:NW*m.a/d,h:(small?70:h)*m.d/d});
+  const box=(x,y,w,ht,rad,fill,stroke,lw=1.5)=>{g.beginPath();g.roundRect(x,y,w,ht,rad);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}};
+  const text=(str,x,y,color,font=FONT,max=NW-24)=>{g.fillStyle=color;g.font=font;g.fillText(str,x,y,max)};
+  const poly=p=>{g.beginPath();p.forEach(q=>g.lineTo(...q));g.closePath()};
+  const bold='600 11px "Segoe UI",sans-serif';
+  g.shadowColor='#0005';g.shadowBlur=opt.glow;
+  let fg=ink,head=ink,x=12,y=HEAD+18;
+  if(small){
+    g.fillStyle=col;g.fillRect(0,11,NW,2);
+    if(s==='diamond')poly([[150,-30],[192,12],[150,54],[108,12]]);else{g.beginPath();g.arc(150,12,34,0,7)}
+    g.fillStyle=card;g.fill();g.strokeStyle=col;g.lineWidth=s==='ring'?10:3;g.stroke();g.shadowColor='transparent';g.textAlign='center';
+    text(c.author.slice(0,2).toUpperCase(),150,18,ink,'700 17px "Segoe UI",sans-serif');
+    if(opt.msg)text(c.message.split('\n')[0],150,70,ink);
+    if(opt.who)text(who,150,86,ink,bold);
+  }else{
+    if(s==='resolve'){box(0,0,NW,h,r,'#2b2b30','#e5533d',2.5);g.shadowColor='transparent';box(8,6,NW-16,18,9,col);fg='#d8d8dc';head='#fff';poly([[-9,12],[1,5],[1,19]]);g.fillStyle='#57c24f';g.fill();box(NW-5,7,10,10,2,'#57c24f')}
+    else if(s==='unreal'){box(0,0,NW,h,r,'#15171bf0','#000',2);g.shadowColor='transparent';const gr=g.createLinearGradient(0,0,NW,0);gr.addColorStop(0,col);gr.addColorStop(1,col+'11');box(1,1,NW-2,HEAD,[r,r,0,0],gr);fg='#dcdfe4';head='#fff';for(const px of[4,NW-12]){poly([[px,7],[px+5,7],[px+10,12],[px+5,17],[px,17]]);g.fillStyle='#fff';g.fill()}}
+    else if(s==='blender'){box(0,0,NW,h,r,'#303030','#111');g.shadowColor='transparent';box(0,0,NW,HEAD,[r,r,0,0],col);fg='#e6e6e6';head='#fff';for(const[px,cl]of[[0,'#c7c729'],[NW,'#63c763']]){dot(px,12,7,'#111');dot(px,12,5.5,cl)}}
+    else if(s==='bubble'){box(0,0,NW,h,34,col);fg=head='#fff';x=22}
+    else if(s==='soft'){g.shadowOffsetX=g.shadowOffsetY=6;box(0,0,NW,h,26,card);g.shadowColor='#fff3';g.shadowOffsetX=g.shadowOffsetY=-5;box(0,0,NW,h,26,card);head=col;x=18}
+    else if(s==='neonbox'){g.shadowColor=col;g.shadowBlur=opt.glow+8;box(0,0,NW,h,r,'#090b14',col,2.5);fg='#eef';head=col}
+    else if(s==='gradient'){const gr=g.createLinearGradient(0,0,NW,h);gr.addColorStop(0,col);gr.addColorStop(1,'#1d1f33');box(0,0,NW,h,r,gr);fg=head='#fff'}
+    else if(s==='stripe'){box(0,0,NW,h,r,card);g.shadowColor='transparent';box(6,8,6,h-16,3,col);x=20}
+    else if(s==='bracket'){g.strokeStyle=col;g.lineWidth=4;for(const[a,b]of[[0,14],[NW,-14]]){g.beginPath();g.moveTo(a+b,0);g.arcTo(a,0,a,h,12);g.arcTo(a,h,a+b,h,12);g.lineTo(a+b,h);g.stroke()}}
+    else if(s==='underline'){g.shadowColor='transparent';box(0,h-4,NW,4,2,col);head=col}
+    else if(s==='ticket'){box(0,0,NW,h,r,card,col);g.shadowColor='transparent';g.setLineDash([4,4]);g.beginPath();g.moveTo(8,HEAD);g.lineTo(NW-8,HEAD);g.stroke();g.setLineDash([]);for(const px of[0,NW])dot(px,HEAD,7,col)}
+    else if(s==='tag'){poly([[0,0],[NW-20,0],[NW,12],[NW-20,h],[0,h]]);g.fillStyle=card;g.fill();g.strokeStyle=col;g.lineWidth=2;g.stroke();dot(8,12,3,col);x=18}
+    else if(s==='speech'){box(0,0,NW,h,22,card,col,2);poly([[30,h-1],[24,h+16],[52,h-1]]);g.fillStyle=col;g.fill();x=16}
+    else if(s==='window'){box(0,0,NW,h,r,card,col);g.shadowColor='transparent';['#ff5f57','#febc2e','#28c840'].forEach((cl,i)=>dot(14+i*14,12,4.5,cl));x=12}
+    else if(s==='folder'){box(0,-14,110,30,12,col);box(0,0,NW,h,[0,r,r,r],card,col,2)}
+    else if(s==='chip'){g.fillStyle=col;for(let px=24;px<NW-16;px+=28){g.fillRect(px,-7,8,8);g.fillRect(px,h-1,8,8)}box(0,0,NW,h,10,'#1b2430',col,2);fg='#dfe9f5';head=col}
+    else if(s==='polaroid'){box(-8,-8,NW+16,h+26,12,'#fff');g.shadowColor='transparent';box(0,0,NW,h,8,col+'33');fg=head='#222'}
+    else{poly([[18,0],[NW-18,0],[NW,18],[NW,h-18],[NW-18,h],[18,h],[0,h-18],[0,18]]);g.fillStyle=card;g.fill();g.strokeStyle=col;g.lineWidth=3;g.stroke()}
+    g.shadowColor='transparent';
+    text(who+(c.shared>1?' · ⇄':''),s==='window'?60:x+(s==='resolve'?2:0),s==='folder'?2:16,s==='folder'?'#fff':head,bold,s==='folder'?90:NW-70);
+    lines.forEach((l,k)=>text(l,x,y+k*LH,fg,FONT,NW-x-8));
+  }
+  g.restore();
+};
+
+// more line shapes
+const oldShape=shape;
+shape=(a,b,vert)=>{
+  const k=opt.link,dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;
+  const pts=fn=>Array.from({length:41},(_,i)=>fn(i/40));
+  const off=(u,o)=>[a[0]+dx*u-dy/len*o,a[1]+dy*u+dx/len*o];
+  if(k==='rounded'){const p=opt.link;opt.link='circuit';const r=oldShape(a,b,vert);opt.link=p;return r}
+  if(k==='step')return vert?[a,[b[0],a[1]],b]:[a,[a[0],b[1]],b];
+  if(k==='late')return vert?[a,[a[0],b[1]],b]:[a,[b[0],a[1]],b];
+  if(k==='arc')return pts(u=>off(u,Math.sin(u*Math.PI)*Math.min(70,len*.25)));
+  if(k==='wavy')return pts(u=>off(u,Math.sin(u*Math.PI*6)*9));
+  if(k==='zigzag')return pts(u=>off(u,u&&u<1?(Math.round(u*40)%4-2)*(Math.round(u*40)%2?9:0):0));
+  if(k==='sag')return pts(u=>[a[0]+dx*u,a[1]+dy*u+Math.sin(u*Math.PI)*60]);
+  if(k==='loose'){const t=Math.max(90,len*.6),p=vert?[0,Math.sign(dy)*t]:[Math.sign(dx)*t,0];return pts(u=>{const v=1-u;return[0,1].map(j=>v*v*v*a[j]+3*v*v*u*(a[j]+p[j])+3*v*u*u*(b[j]-p[j])+u*u*u*b[j])})}
+  if(k==='angled')return vert?[a,[a[0],a[1]+dy*.25],[b[0],b[1]-dy*.25],b]:[a,[a[0]+dx*.25,a[1]],[b[0]-dx*.25,b[1]],b];
+  return oldShape(a,b,vert);
+};
+
+// more animations
+const ANIMS={tube:'Glass tube',double:'Double rail',rainbow:'Rainbow',wave:'Live wave',sparks:'Sparks',bubbles:'Bubbles',train:'Data train',ripple:'Ripple rings',heartbeat:'Heartbeat',snake:'Snake'};
+const oldWire=wire;
+wire=function(pts,col,f){
+  const a=opt.anim;if(!ANIMS[a])return oldWire(pts,col,f);
+  const seg=pts.slice(1).map((q,i)=>Math.hypot(q[0]-pts[i][0],q[1]-pts[i][1])),total=seg.reduce((s,v)=>s+v,0),end=total*f,T=performance.now()/1000;
+  const at=d=>{let i=0;while(i<seg.length-1&&d>seg[i])d-=seg[i++];const u=seg[i]?Math.min(1,d/seg[i]):1,p=pts[i],q=pts[i+1],dx=q[0]-p[0],dy=q[1]-p[1],l=seg[i]||1;return[p[0]+dx*u,p[1]+dy*u,-dy/l,dx/l]};
+  const line=(w,color,o=()=>0,from=0,to=end)=>{g.beginPath();for(let d=from;;d=Math.min(to,d+6)){const p=at(d),n=o(d);g.lineTo(p[0]+p[2]*n,p[1]+p[3]*n);if(d>=to)break}g.lineWidth=w;g.strokeStyle=color;g.stroke()};
+  const every=(gap,speed,fn)=>{for(let d=(T*speed)%gap;d<end;d+=gap)fn(at(d),d)};
+  g.save();g.lineCap=g.lineJoin='round';
+  if(a==='tube'){line(9,col);line(3,'#fff8')}
+  else if(a==='double'){line(2,col,()=>4);line(2,col,()=>-4)}
+  else if(a==='rainbow'){for(let d=0;d<end;d+=14)line(3.5,`hsl(${(d-T*150)%360+360},85%,60%)`,undefined,d,Math.min(end,d+14))}
+  else if(a==='wave')line(2.5,col,d=>Math.sin(d/12-T*7)*5*Math.min(1,d/30,(total-d)/30));
+  else if(a==='sparks'){line(2,col);every(55,90,(p,d)=>{for(let i=0;i<3;i++)dot(p[0]+Math.sin(T*20+d+i*2)*7,p[1]+Math.cos(T*17+i*3)*7,1.5,'#ffc53d')})}
+  else if(a==='bubbles'){line(1.5,col);every(28,45,(p,d)=>dot(p[0],p[1],3+2*Math.sin(d/28+T*3),col))}
+  else if(a==='train'){line(2,col);g.fillStyle=col;const head=(T*160)%(total+80);for(let i=0;i<5;i++){const d=head-i*15;if(d>0&&d<end){const p=at(d);g.beginPath();g.roundRect(p[0]-5,p[1]-5,10,10,3);g.fill()}}}
+  else if(a==='ripple'){line(2,col);const p=at((T*90)%total);if(f===1)for(const k of[0,.5]){const q=(T*1.5+k)%1;g.globalAlpha=1-q;g.beginPath();g.arc(p[0],p[1],3+q*14,0,7);g.strokeStyle=col;g.stroke()}}
+  else if(a==='heartbeat'){const c=(T*130)%(total+60);line(2.5,col,d=>{const x=d-c;return Math.abs(x)<24?Math.sin(x/24*Math.PI*3)*(1-Math.abs(x)/24)*16:0})}
+  else{g.globalAlpha*=.25;line(2,col);g.globalAlpha*=4;const h=(T*120)%(total+90);if(h-90<end)line(6,col,d=>Math.sin(d/9)*3,Math.max(0,h-90),Math.min(end,h));}
+  g.restore();const p=at(end);return[p[0],p[1]];
+};
+
+const LINES={rounded:'Rounded elbow',loose:'Loose spline',step:'Step first',late:'Step last',angled:'Angled',arc:'Arc',sag:'Hanging cable',wavy:'Wavy',zigzag:'Zigzag'};
+for(const [k,list] of [['node',NEW],['link',LINES],['anim',ANIMS]]){
+  const el=document.querySelector(`[data-k="${k}"]`);
+  for(const [v,n] of Object.entries(list))el.add(new Option(n,v));
+  el.value=opt[k];
 }
-layout(demo, ['main','dev','linux'].map(name => ({name, sha:tip[name]})));
-let stored; try { stored = localStorage.getItem('commitvisualizer-theme'); } catch {}
-applyTheme(stored); requestAnimationFrame(frame);
+</script>
+<script>
+{
+const row=document.createElement('div');row.className='p';
+row.innerHTML='<label>Background video, GIF or photo<input type="file" id="bgf" accept="video/*,image/*" hidden></label><span>Blur <input type="range" id="bgb" min="0" max="40" value="0"></span><span>Opacity <input type="range" id="bgo" min="0" max="100" value="60"></span><span>Fit <select id="bgfit"><option value="cover">Fill</option><option value="contain">Show all</option></select></span><button id="bgx">Remove background</button>';
+$('view').before(row);
+$('view').style.overflow='hidden';
+const style=()=>{
+  if(!bgEl)return;
+  const b=+$('bgb').value;
+  Object.assign(bgEl.style,{position:'absolute',width:'100%',height:'100%',objectFit:$('bgfit').value,filter:`blur(${b}px)`,transform:`scale(${1+b/200})`,opacity:$('bgo').value/100,pointerEvents:'none'});
+};
+const clear=()=>{if(bgEl){URL.revokeObjectURL(bgEl.src);bgEl.remove();bgEl=null}};
+$('bgf').onchange=e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';clear();
+  const video=file.type.startsWith('video/');
+  const el=document.createElement(video?'video':'img');
+  if(video)el.muted=el.loop=el.autoplay=el.playsInline=true;
+  el.onerror=()=>{clear();$('msg').textContent='This browser cannot open that file'};
+  el.src=URL.createObjectURL(file);bgEl=el;cv.before(el);style();
+  if(video)el.play().catch(()=>{});
+};
+$('bgb').oninput=$('bgo').oninput=$('bgfit').onchange=style;
+$('bgx').onclick=clear;
+$('png').onclick=()=>{
+  const out=document.createElement('canvas'),x=out.getContext('2d'),W=out.width=cv.width,H=out.height=cv.height;
+  x.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--bg');x.fillRect(0,0,W,H);
+  if(bgEl){
+    const w=bgEl.videoWidth||bgEl.naturalWidth,h=bgEl.videoHeight||bgEl.naturalHeight;
+    const k=($('bgfit').value==='cover'?Math.max:Math.min)(W/w,H/h)*(1+$('bgb').value/200);
+    x.save();x.globalAlpha=$('bgo').value/100;x.filter=`blur(${$('bgb').value*devicePixelRatio}px)`;
+    if(w)x.drawImage(bgEl,(W-w*k)/2,(H-h*k)/2,w*k,h*k);x.restore();
+  }
+  x.drawImage(cv,0,0);
+  const l=document.createElement('a');l.href=out.toDataURL();l.download='commit-graph.png';l.click();
+};
+}
+</script>
+<style>
+#top{justify-content:flex-start;position:relative;z-index:8}
+#top #brand{margin-right:auto}
+#top #menu{left:auto;right:0}
+#side{position:fixed;left:0;top:var(--top,56px);bottom:0;width:min(320px,88vw);box-sizing:border-box;overflow-y:auto;background:var(--card);box-shadow:8px 0 30px #0005;padding:12px;display:flex;flex-direction:column;gap:8px;z-index:7}
+#side[hidden]{display:none}
+#side>*{flex:none;margin:0}
+#side h3{font-size:13px;margin:8px 0 0}
+#side span{display:flex;align-items:center;gap:6px}
+#side input[type=range],#side select{flex:1;min-width:0}
+#side .name{width:70px;flex:none}
+#side #me{text-align:center}
+</style>
+<script>
+{
+const top=$('brand').parentNode,bar=$('q').parentNode,back=$('bgf').closest('.p');
+top.id='top';
+const side=document.createElement('aside');side.id='side';side.hidden=true;side.setAttribute('aria-label','Settings');
+const head=t=>{const h=document.createElement('h3');h.textContent=t;return h};
+const repo=[...top.children].filter(el=>el.id!=='brand'&&el.id!=='themes'&&el.id!=='me');
+side.append(head('Repository'),...repo,head('Style'),...bar.children,head('Background'),...back.children,head('About'),$('me'));
+bar.remove();back.remove();document.body.append(side);
+const edit=document.createElement('button');edit.textContent='Edit';edit.setAttribute('aria-expanded','false');
+top.append(edit);
+const show=open=>{side.hidden=!open;document.documentElement.style.setProperty('--top',top.offsetHeight+'px');edit.setAttribute('aria-expanded',open)};
+edit.onclick=()=>show(side.hidden);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!side.classList.contains('pinned'))show(false)});
+for(const k of ['view','node','link','anim','color']){
+  const el=side.querySelector(`[data-k="${k}"]`),span=el.parentNode;
+  const name=document.createElement('b');name.className='name';name.textContent=span.firstChild.textContent.trim();
+  const step=(label,by)=>{
+    const b=document.createElement('button');b.textContent=label;b.title=(by<0?'Previous ':'Next ')+name.textContent.toLowerCase();
+    b.onclick=()=>{el.selectedIndex=(el.selectedIndex+by+el.length)%el.length;el.oninput()};
+    return b;
+  };
+  span.replaceChildren(name,step('<',-1),el,step('>',1));
+}
+}
+</script>
+<style>
+body{height:100dvh}
+#top #msg{white-space:nowrap}
+#top>*{flex:none}
+#top #edit{margin-left:auto}
+#side #themes #theme{flex:1}
+#side #me{display:flex;justify-content:center;align-items:center;gap:8px;margin:0}
+@media (pointer:coarse){
+  button,select,label,#repo,#q,#me{min-height:44px;box-sizing:border-box}
+  input[type=range]{height:32px}
+  input[type=checkbox]{width:20px;height:20px}
+  .p{touch-action:manipulation}
+}
+@media (max-width:700px){
+  #top{flex-wrap:nowrap;overflow-x:auto}
+  #repo{width:170px}
+  input,select{font-size:16px}
+  #feed{max-height:80px}
+  .p{padding:6px;gap:6px}
+  #seek{flex:1 1 100%}
+}
+</style>
+<script>
+{
+const top=$('brand').parentNode,side=$('side');
+const edit=[...top.children].find(b=>b.textContent==='Edit');edit.id='edit';
+for(const el of [$('repo'),$('load'),$('file').parentNode,$('save'),$('msg')])top.insertBefore(el,edit);
+side.firstChild.textContent='Theme';
+side.firstChild.after($('themes'));
+$('smooth').before(Object.assign(document.createElement('h3'),{textContent:'Style'}));
+$('me').innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16"><path fill="currentColor" d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656"/></svg><span>InterCentury</span>';
+addEventListener('pointerdown',e=>{if(!side.hidden&&!side.contains(e.target)&&e.target!==edit&&!side.classList.contains('pinned')){side.hidden=true;edit.setAttribute('aria-expanded','false')}},true);
+addEventListener('resize',()=>document.documentElement.style.setProperty('--top',top.offsetHeight+'px'));
+// two-finger pinch to zoom
+const pts=new Map();let gap=0;
+const drop=e=>{pts.delete(e.pointerId);gap=0};
+cv.addEventListener('pointerdown',e=>pts.set(e.pointerId,[e.clientX,e.clientY]),true);
+cv.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;
+  pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size<2)return;
+  e.stopImmediatePropagation();
+  const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+  if(gap){free=true;cam.s=Math.max(.05,Math.min(2,cam.s*d/gap))}
+  gap=d;
+},true);
+for(const n of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(n,drop);
+}
+</script>
+<script>
+{
+const LIST={classic:'Quick fade (classic)',none:'None',fade:'Slow fade',top:'From top',bottom:'From bottom',left:'From left',right:'From right',front:'From front',back:'From back',updown:'Top and bottom',mixed:'Mixed directions',link:'Smooth along link',shake:'Break and shake',pop:'Pop',bounce:'Bounce drop',flipx:'Flip sideways',flipy:'Flip over',spin:'Spin in',swing:'Swing',elastic:'Elastic',glitch:'Glitch',wipe:'Wipe',unfold:'Unfold',shatter:'Shatter assemble'};
+opt.enter??='classic';opt.dur??=.6;
+const seen=new Map(),base=node,oldLayout=layout;
+layout=(a,b)=>{seen.clear();oldLayout(a,b)};
+node=function(c,age,ink,card){
+  const a=opt.enter;
+  if(a==='classic')return base(c,age,ink,card);
+  if(a==='none')return base(c,1,ink,card);
+  const now=performance.now();let r=seen.get(c.sha);
+  if(!r||age<r.age-.5){r={start:age<3?now:-1e9};seen.set(c.sha,r)}
+  r.age=age;
+  const p=Math.min(1,(now-r.start)/(opt.dur*1000));
+  if(p>=1)return base(c,1,ink,card);
+  const q=1-p,e=1-q*q*q,k=hash(c.sha),W=NW/2,H=c.h/2;
+  let x=0,y=0,sx=1,sy=1,rot=0,al=e;
+  const from=d=>{x=[0,0,-400,400][d]*(1-e);y=[-300,300,0,0][d]*(1-e)};
+  const d=['top','bottom','left','right'].indexOf(a);
+  if(d>=0)from(d);
+  else if(a==='fade')al=p*p;
+  else if(a==='updown')from(k%2);
+  else if(a==='mixed')from(k%4);
+  else if(a==='front')sx=sy=1+1.5*(1-e);
+  else if(a==='back')sx=sy=.1+.9*e;
+  else if(a==='link'){const o=c.from?.[0]??(c.x?C[c.ps[0]]:null),v=opt.view;
+    const dx=o?o.x-c.x:v==='rtl'?DX:v==='up'||v==='down'?0:-DX,dy=o?o.top-c.top:v==='up'?150:v==='down'?-150:0;
+    x=dx*(1-e);y=dy*(1-e);sx=sy=.3+.7*e}
+  else if(a==='shake'){x=Math.sin(p*60)*25*q;rot=Math.sin(p*47)*.15*q;al=Math.min(1,p*4)}
+  else if(a==='pop'){const u=p-1;sx=sy=Math.max(0,1+2.7*u*u*u+1.7*u*u)}
+  else if(a==='bounce'){y=-250*Math.abs(Math.cos(p*Math.PI*2.5))*q;al=Math.min(1,p*4)}
+  else if(a==='flipx')sx=e;
+  else if(a==='flipy')sy=e;
+  else if(a==='spin'){rot=q*q*6;sx=sy=e}
+  else if(a==='swing'){rot=Math.sin(p*12)*q*.6;al=Math.min(1,p*3)}
+  else if(a==='elastic'){sx=sy=1-Math.pow(2,-9*p)*Math.cos(p*14)}
+  else if(a==='glitch'){x=(Math.random()-.5)*60*q;sx=1+(Math.random()-.5)*q;al=Math.random()<q*.6?.2:1}
+  else if(a==='unfold'){sx=Math.min(1,p*2);sy=Math.max(.03,p*2-1);al=1}
+  const around=(dx,dy,draw)=>{g.save();g.globalAlpha*=Math.max(0,al);g.translate(c.x+dx,c.top+H+dy);g.rotate(rot);g.scale(sx,sy);g.translate(-c.x,-c.top-H);draw();g.restore()};
+  if(a==='wipe'){al=1;return around(0,0,()=>{g.beginPath();g.rect(c.x-W-30,c.top-50,(NW+60)*e,c.h+100);g.clip();base(c,1,ink,card)})}
+  if(a==='shatter'){
+    for(let i=0;i<12;i++){
+      const px=c.x-W+(i%4)*NW/4,py=c.top+Math.floor(i/4)*c.h/3,ang=i*2.4+k%6;
+      around(Math.cos(ang)*220*q*q,Math.sin(ang)*220*q*q,()=>{g.beginPath();g.rect(px,py,NW/4+1,c.h/3+1);g.clip();base(c,1,ink,card)});
+    }
+    return;
+  }
+  around(x,y,()=>base(c,1,ink,card));
+};
+const oldWire=wire;wire=(pts,col,f)=>oldWire(pts,col,opt.anim==='none'?1:f);
+const side=$('side'),anim=side.querySelector('[data-k="anim"]');
+anim.add(new Option('None','none'),0);anim.value=opt.anim;
+const save=()=>{seen.clear();try{localStorage.setItem('cv-opt',JSON.stringify(opt))}catch{}};
+const row=document.createElement('span'),sel=document.createElement('select');
+for(const [v,n] of Object.entries(LIST))sel.add(new Option(n,v));
+sel.value=opt.enter;
+sel.oninput=()=>{opt.enter=sel.value;save();$('restart').click()};
+const step=(label,by)=>Object.assign(document.createElement('button'),{textContent:label,title:(by<0?'Previous':'Next')+' appear animation',onclick:()=>{sel.selectedIndex=(sel.selectedIndex+by+sel.length)%sel.length;sel.oninput()}});
+row.append(Object.assign(document.createElement('b'),{className:'name',textContent:'Appear'}),step('<',-1),sel,step('>',1));
+const time=document.createElement('span');
+time.innerHTML='Appear time <input type="range" min="0.2" max="2" step="0.1" aria-label="Appear time">';
+const slider=time.querySelector('input');slider.value=opt.dur;slider.oninput=()=>{opt.dur=+slider.value;save()};
+anim.parentNode.after(row,time);
+}
+</script>
+<style>
+#brand a{color:inherit;text-decoration:none}
+#brand a:hover{color:var(--accent)}
+@media (max-width:700px){#pin{display:none}}
+</style>
+<script>
+{
+const side=$('side'),pin=document.createElement('button');pin.id='pin';
+side.prepend(pin);
+const apply=()=>{
+  const on=side.classList.contains('pinned'),space=on&&!side.hidden&&innerWidth>700?side.offsetWidth+'px':'';
+  pin.textContent=on?'Unpin panel':'Pin panel to the side';pin.setAttribute('aria-pressed',on);
+  for(const el of [$('view'),$('feed'),$('play').parentNode])el.style.marginLeft=space;
+  document.documentElement.style.setProperty('--top',$('brand').parentNode.offsetHeight+'px');
+};
+pin.onclick=()=>{const on=side.classList.toggle('pinned');try{localStorage.setItem('cv-pin',on?'1':'')}catch{}apply()};
+new MutationObserver(apply).observe(side,{attributes:true,attributeFilter:['hidden']});
+addEventListener('resize',apply);
+try{if(localStorage.getItem('cv-pin')&&innerWidth>700){side.classList.add('pinned');side.hidden=false;$('edit').setAttribute('aria-expanded','true')}}catch{}
+apply();
+}
+</script>
+<style>
+#side.pinned{box-shadow:none;background:var(--panel);border-right:1px solid var(--ctl)}
+#side,#menu,#info{scrollbar-width:thin;scrollbar-color:var(--ctl) transparent}
+input[type=range]{-webkit-appearance:none;appearance:none;height:22px;background:transparent;border-radius:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accent) var(--f,50%),var(--ctl) var(--f,50%))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:var(--accent);border:2px solid var(--card)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--ctl)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--card)}
+#side input[type=range]{flex:1;width:100%}
+</style>
+<script>
+// keep the filled part of each slider in step with its value
+(function fill(){
+  for(const el of document.querySelectorAll('input[type=range]')){
+    const lo=+el.min||0,hi=el.max===''?100:+el.max;
+    el.style.setProperty('--f',(hi>lo?(el.value-lo)/(hi-lo)*100:0)+'%');
+  }
+  requestAnimationFrame(fill);
+})();
+</script>
+<style>
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--ctl);border-radius:14px;width:min(620px,92vw);max-height:80vh;box-sizing:border-box;padding:20px;line-height:1.5;box-shadow:0 20px 60px #0007}
+dialog::backdrop{background:#0008}
+dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ctl);border-radius:10px;padding:10px;font:12px/1.5 Consolas,monospace}
+dialog a{color:var(--accent)}
+#license pre{background:none;padding:0;font:13px/1.6 "Segoe UI",sans-serif}
+#side .about{display:flex;gap:8px}
+#side .about #me{flex:1}
+#mit{display:flex;align-items:center;gap:6px}
+</style>
+<dialog id="license"><pre>MIT License
+
+Copyright (c) 2026 InterCentury
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre><form method="dialog"><button>Close</button></form></dialog>
+<dialog id="guide">
+<h2>Guide</h2>
+<p><a href="https://github.com/InterCentury/Commit-Visualizer" target="_blank" rel="noopener">Open the repository</a> | <a href="https://github.com/InterCentury/Commit-Visualizer#readme" target="_blank" rel="noopener">Read the README</a></p>
+<h3>From GitHub</h3>
+<p>Type <b>owner/repo</b> or paste a repository link, then press <b>Load</b>. A .history file downloads and the replay starts.</p>
+<h3>From a folder on your PC (Windows, needs Git)</h3>
+<ol><li>Download <b>make-history.bat</b> from the repository.</li><li>Run it, then paste or drag in your repository folder and press Enter.</li><li>Press <b>Open history file</b> and choose the .history file in Downloads.</li></ol>
+<h3>Other systems, or by command</h3>
+<p>Run this inside your repository, then open <b>repo.history</b> here.</p>
+<pre id="cmd">git log --all --topo-order --reverse --date=iso-strict --decorate=short --pretty=format:"%x1e%h%x1f%p%x1f%an%x1f%ad%x1f%B%x1f%D" --output=repo.history</pre>
+<button id="copy">Copy command</button>
+<h3>Good to know</h3>
+<p>GitHub allows 60 requests per hour without sign-in, with up to 100 commits each. History files contain commit messages and author names, so don't share ones made from private repositories.</p>
+<form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+{
+const open=id=>$(id).showModal();
+const guide=Object.assign(document.createElement('button'),{textContent:'Guide',onclick:()=>open('guide')});
+$('save').after(guide);
+const row=document.createElement('div');row.className='about';
+const mit=document.createElement('button');mit.id='mit';mit.title='View the MIT license';
+mit.innerHTML='<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2v12M4 14h8M2 4h12M4 4l-2.5 5h5zM12 4 9.500 9h5z"/></svg>MIT';
+mit.onclick=()=>open('license');
+$('me').before(row);row.append($('me'),mit);
+for(const d of document.querySelectorAll('dialog'))d.addEventListener('click',e=>{if(e.target===d)d.close()});
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('cmd').textContent);$('copy').textContent='Copied'}
+  catch{getSelection().selectAllChildren($('cmd'));$('copy').textContent='Selected, press Ctrl+C'}
+};
+}
 </script>
 </body>
 </html>
