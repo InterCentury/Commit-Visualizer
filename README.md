@@ -21,6 +21,7 @@ git log --all --topo-order --reverse --date=iso-strict --decorate=short --pretty
 ## Features
 
 - **8 views:** left to right, day clusters, right to left, bottom to top, top to bottom, spiral, 3D tower, 3D tunnel
+- **21 day node styles** for the Day clusters view
 - **28 node styles**, including Resolve, Unreal and Blender inspired looks
 - **12 line shapes** and **18 connection animations**, or none
 - **23 node appear animations**, or none, with adjustable timing
