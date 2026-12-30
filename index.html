@@ -956,10 +956,16 @@ SOFTWARE.</pre><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="guide">
 <h2>Guide</h2>
 <p><a href="https://github.com/InterCentury/Commit-Visualizer" target="_blank" rel="noopener">Open the repository</a> | <a href="https://github.com/InterCentury/Commit-Visualizer#readme" target="_blank" rel="noopener">Read the README</a></p>
+<h3>See your own project (Windows)</h3>
+<ol>
+<li>Download the bat file and run it.</li>
+<li>It asks for your project folder. Paste the folder location and press <b>Enter</b>.</li>
+<li>It creates a history file in your Downloads folder.</li>
+<li>Press <b>Open history file</b> here and choose that file.</li>
+</ol>
 <h3>From GitHub</h3>
 <p>Type <b>owner/repo</b> or paste a repository link, then press <b>Load</b>. A .history file downloads and the replay starts.</p>
-<h3>From a folder on your PC (Windows, needs Git)</h3>
-<ol><li>Download <b>make-history.bat</b> from the repository.</li><li>Run it, then paste or drag in your repository folder and press Enter.</li><li>Press <b>Open history file</b> and choose the .history file in Downloads.</li></ol>
+
 <h3>Other systems, or by command</h3>
 <p>Run this inside your repository, then open <b>repo.history</b> here.</p>
 <pre id="cmd">git log --all --topo-order --reverse --date=iso-strict --decorate=short --pretty=format:"%x1e%h%x1f%p%x1f%an%x1f%ad%x1f%B%x1f%D" --output=repo.history</pre>
@@ -983,6 +989,51 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('cmd').textContent);$('copy').textContent='Copied'}
   catch{getSelection().selectAllChildren($('cmd'));$('copy').textContent='Selected, press Ctrl+C'}
 };
+}
+</script>
+<script type="text/plain" id="batfile">@echo off
+setlocal
+where git >nul 2>nul || (echo Git is not installed or not on PATH.& goto :fail)
+
+echo Paste or drag your repository folder here, then press Enter.
+echo Leave it empty to use the folder this file is in.
+set "REPO="
+set /p "REPO=Repository folder: "
+if not defined REPO set "REPO=%~dp0."
+set "REPO=%REPO:"=%"
+
+rem Git finds the .git folder from the repo, any subfolder, or .git itself
+set "GITDIR="
+for /f "delims=" %%g in ('git -C "%REPO%" rev-parse --absolute-git-dir 2^>nul') do set "GITDIR=%%g"
+if not defined GITDIR (echo No Git history found in that folder.& goto :fail)
+
+for %%d in ("%GITDIR%\..") do set "NAME=%%~nxd"
+if not defined NAME set "NAME=repo"
+if not exist "%USERPROFILE%\Downloads" mkdir "%USERPROFILE%\Downloads"
+set "OUT=%USERPROFILE%\Downloads\%NAME%.history"
+
+git --git-dir="%GITDIR%" log --all --topo-order --reverse --date=iso-strict --decorate=short --pretty=format:"%%x1e%%h%%x1f%%p%%x1f%%an%%x1f%%ad%%x1f%%B%%x1f%%D" --output="%OUT%"
+if errorlevel 1 (echo Could not read the history.& goto :fail)
+
+echo.
+echo Saved: "%OUT%"
+pause
+exit /b 0
+
+:fail
+pause
+exit /b 1
+</script>
+<script>
+{
+const b=Object.assign(document.createElement('button'),{textContent:'Download bat file'});
+b.onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([$('batfile').textContent.replace(/\r?\n/g,'\r\n')],{type:'application/octet-stream'}));
+  a.download='make-history.bat';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('guide').querySelector('ol').before(b);
 }
 </script>
 </body>
