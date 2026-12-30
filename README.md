@@ -10,7 +10,7 @@ Open `index.html` in a modern browser. A demo plays right away. Press **Guide** 
 
 **From GitHub:** enter `owner/repo` or a repository link and press **Load**. A `.history` file is downloaded, then the replay starts.
 
-**From a local repository (Windows, needs Git):** run `make-history.bat`, give it your repository folder, then use **Open history file** on the `.history` file saved in Downloads.
+**From a local repository (Windows, needs Git):** run `make-history.bat` (also downloadable from **Guide** in the app), give it your repository folder, then use **Open history file** on the `.history` file saved in Downloads.
 
 **Other systems:**
 
