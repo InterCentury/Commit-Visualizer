@@ -58,7 +58,7 @@ const NW=300,DX=370,HEAD=24,LH=16,CORR=56,FONT='12px "Segoe UI",sans-serif';
 let gridColor='#7882b42e',tail=0,C=[],R=[],tops=[],t=0,playing=true,last=0,cam={x:0,y:0,s:1},free=false,shown=-1;
 let extreme=false,E=null,smooth=true,saved=null;
 // drawing functions, defined in the second script
-function node(){} function wire(){} function curve(){}
+function node(){} function wire(){} function curve(){} function dayNode(){}
 let bgEl=null;
 function paint(color,W,H){if(bgEl)g.clearRect(0,0,W,H);else{g.fillStyle=color;g.fillRect(0,0,W,H)}}
 function wrap(text){
@@ -1086,6 +1086,63 @@ sel.oninput=()=>{
 const step=(label,by)=>Object.assign(document.createElement('button'),{textContent:label,title:(by<0?'Previous':'Next')+' day node style',onclick:()=>{sel.selectedIndex=(sel.selectedIndex+by+sel.length)%sel.length;sel.oninput()}});
 row.append(Object.assign(document.createElement('b'),{className:'name',textContent:'Day node'}),step('<',-1),sel,step('>',1));
 $('side').querySelector('[data-k="node"]').parentNode.after(row);
+}
+</script>
+<script>
+{
+const box=document.createElement('span');
+box.innerHTML='Show <select id="limit"><option>10000</option><option selected>20000</option><option>50000</option></select> from commit # <input id="from" type="number" min="1" placeholder="1" style="width:110px">';
+$('smooth').previousElementSibling.before(box);
+
+const oldLoad=$('file').onchange;
+$('file').onchange=async e=>{
+  const input=e.target,file=input.files[0];if(!file)return;
+  // JSON histories saved from GitHub keep the old loader
+  if((await file.slice(0,64).text()).trimStart().startsWith('{'))return oldLoad(e);
+  input.value='';
+  const limit=+$('limit').value,from=Math.max(0,(+$('from').value||1)-1);   // empty means the 1st commit
+  const ring=[],refs=new Map();let total=0,buf='',main,read=0,shownAt=0;
+  const take=rec=>{
+    if(!rec.trim())return;
+    const n=total++;
+    if(from<0)ring[n%limit]=rec;
+    else if(n>=from&&n<from+limit)ring.push(rec);
+  };
+  try{
+    // read in small chunks: a 1 GB file cannot fit in one JavaScript string
+    const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader();
+    for(;;){
+      const {value,done}=await reader.read();
+      if(done)break;
+      const parts=(buf+value).split('\x1e');
+      buf=parts.pop();parts.forEach(take);
+      read+=value.length;
+      if(read-shownAt>2e7){shownAt=read;$('msg').textContent=`Reading… ${total.toLocaleString()} commits`}
+      if(from>=0&&total>=from+limit){buf='';await reader.cancel();break}
+    }
+    take(buf);
+    if(!ring.length)return $('msg').textContent='No commits in that range';
+    const start=from<0?total%ring.length:0;
+    const list=[...ring.slice(start),...ring.slice(0,start)].map(rec=>{
+      const [sha,parents,author,date,message='',names='']=rec.split('\x1f');
+      for(let ref of names.trim().split(', ')){
+        const isHead=ref.startsWith('HEAD -> ');
+        ref=ref.replace('HEAD -> ','').replace(/^origin\//,'');
+        if(!ref||ref==='HEAD'||ref.startsWith('tag: ')||ref.startsWith('refs/'))continue;
+        if(isHead)main=ref;
+        if(!refs.has(ref))refs.set(ref,sha);
+      }
+      // long messages are cut to save memory and layout time
+      return{sha,parents:(parents||'').split(' ').filter(Boolean),author,date:new Date(date),message:message.slice(0,500)};
+    });
+    ring.length=0;
+    const heads=[...refs].map(([name,sha])=>({name,sha})).sort((a,b)=>(b.name===main)-(a.name===main)).slice(0,20);
+    if(!heads.length)heads.push({name:'history',sha:list.at(-1).sha});
+    layout(list,heads);
+    const first=from<0?total-list.length+1:from+1;
+    $('msg').textContent=`Commits ${first.toLocaleString()}–${(first+list.length-1).toLocaleString()}`+(from<0?` of ${total.toLocaleString()}`:'');
+  }catch(err){$('msg').textContent='Could not load: '+err.message}
+};
 }
 </script>
 </body>
